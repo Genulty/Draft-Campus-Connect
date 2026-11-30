@@ -51,7 +51,7 @@ function master(params) {
           if (url.pathname === '/api/major-browser') return json({ blocks: [] });
           throw new Error(`Unexpected API request: ${url}`);
         }
-        const assets = { '/': ['public/index.html', 'text/html'], '/login.js': ['public/login.js', 'application/javascript'], '/styles.css': ['public/styles.css', 'text/css'] };
+        const assets = { '/': ['public/index.html', 'text/html'], '/login.js': ['public/login.js', 'application/javascript'], '/statdept.js': ['public/statdept.js', 'application/javascript'], '/styles.css': ['public/styles.css', 'text/css'] };
         const file = url.hostname === 'isolated.invalid' ? assets[url.pathname] : null;
         return route.fulfill(file ? { body: readFileSync(path.join(root, file[0])), contentType: file[1] } : { body: '', contentType: 'text/css' });
       });
@@ -131,7 +131,9 @@ function master(params) {
       ['Admin', '#account?student_ID=123', 'account'],
     ]) {
       const { page, requests } = await setup(role, hash);
-      await page.waitForFunction(title => document.getElementById('page-title').textContent === title, expected);
+      // The Stat Department portal shows its own page names (Institutional Overview for #stats).
+      const title = role === 'StatDept' && expected === 'stats' ? 'Institutional Overview' : expected;
+      await page.waitForFunction(title => document.getElementById('page-title').textContent === title, title);
       assert.ok(!(await page.locator('#dashboard-page').isHidden()));
       if (expected === 'overview' || expected === 'stats') assert.equal(await page.evaluate(() => location.hash), `#${expected}`);
       if (expected === 'account') assert.ok(requests.includes('/api/views/account?student_ID=123'));
