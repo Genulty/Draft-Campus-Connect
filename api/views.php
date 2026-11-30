@@ -651,18 +651,17 @@ function viewTeaching(array $u, array $q): array
           LEFT JOIN Attendance a ON a.CRN = e.CRN AND a.student_ID = e.student_ID
           WHERE e.CRN = ? GROUP BY u.user_ID, st.student_Year, l.user_Email ORDER BY u.last_Name", [$s['CRN']]));
 
-        // Take attendance: only saves on a day this section actually meets, while its semester is
-        // in session (record-attendance checks both; the button is always shown, same as "Try" on
-        // the student's Register page, so attempting it outside the window is how you see why).
+        // Take attendance: open only while this section is meeting (campus time). record-attendance
+        // enforces the same window, so a closed panel cannot be saved through the API either.
+        $window = attendanceWindow((int) $s['CRN']);
         $attendance = table("Take attendance: {$s['course_ID']} (CRN {$s['CRN']})", "SELECT u.user_ID AS `Student ID`,
             CONCAT(u.first_Name, ' ', u.last_Name) AS Student,
             COALESCE(a.attendance_Status, '—') AS `Today's status`
           FROM Enrollment e JOIN User u ON u.user_ID = e.student_ID
-          LEFT JOIN Attendance a ON a.CRN = e.CRN AND a.student_ID = e.student_ID AND a.attendance_Date = CURDATE()
-          WHERE e.CRN = ? ORDER BY u.last_Name", [$s['CRN']],
-            "Only saved for today, and only while this section is actually meeting.");
+          LEFT JOIN Attendance a ON a.CRN = e.CRN AND a.student_ID = e.student_ID AND a.attendance_Date = ?
+          WHERE e.CRN = ? ORDER BY u.last_Name", [$window['date'], $s['CRN']], $window['message']);
         $attendance['action'] = ['label' => 'Save', 'endpoint' => 'record-attendance', 'column' => 'Student ID', 'field' => 'student_ID',
-            'extra' => ['CRN' => $s['CRN']],
+            'extra' => ['CRN' => $s['CRN']], 'disabled' => !$window['open'],
             'select' => ['name' => 'status', 'defaultColumn' => "Today's status",
                 'options' => [['Present', 'Present'], ['Absent', 'Absent']]]];
         $blocks[] = $attendance;

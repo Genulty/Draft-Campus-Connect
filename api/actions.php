@@ -660,12 +660,51 @@ function updateUserInfo(int $adminId, array $form): array
 const VALID_GRADES = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'F'];
 
 // A weekday letter for today, or null on a weekend (no section ever meets then).
-function todayLetter(): ?string
+// Class times are Harvest Hill (Eastern) local times; the server clock may be UTC.
+const CAMPUS_TIMEZONE = 'America/New_York';
+function campusNow(): DateTimeImmutable
 {
-    return [1 => 'M', 2 => 'T', 3 => 'W', 4 => 'R', 5 => 'F'][(int) date('N')] ?? null;
+    return new DateTimeImmutable('now', new DateTimeZone(CAMPUS_TIMEZONE));
 }
 
-// ---------- Faculty: take attendance for one student, in one of their own sections, today ----------
+function todayLetter(?DateTimeImmutable $now = null): ?string
+{
+    return [1 => 'M', 2 => 'T', 3 => 'W', 4 => 'R', 5 => 'F'][(int) ($now ?? campusNow())->format('N')] ?? null;
+}
+
+function clockTime(string $time): string
+{
+    return DateTimeImmutable::createFromFormat('H:i:s', $time)->format('g:i A');
+}
+
+// Whether attendance can be taken for a section right now: the semester is running, the section
+// meets today (its lecture or its separate lab), and the current campus time is inside that meeting.
+function attendanceWindow(int $crn, ?DateTimeImmutable $now = null): array
+{
+    $now ??= campusNow();
+    $today = $now->format('Y-m-d');
+    $sem = one('SELECT s.start_Date, s.end_Date FROM Course_Section cs JOIN Semester s ON s.semester_ID = cs.semester_ID WHERE cs.CRN = ?', [$crn]);
+    if (!$sem) return ['open' => false, 'date' => $today, 'message' => 'That section does not exist.'];
+    if ($today < $sem['start_Date'] || $today > $sem['end_Date']) {
+        return ['open' => false, 'date' => $today, 'message' => "Attendance can only be taken while the semester is in session ({$sem['start_Date']} to {$sem['end_Date']})."];
+    }
+    $letter = todayLetter($now);
+    $meetings = $letter === null ? [] : rows('SELECT MIN(p.start_Time) AS start_Time, MAX(p.end_Time) AS end_Time
+        FROM ' . MEETINGS . ' m JOIN Time_Slot_Day d ON d.time_Slot_ID = m.time_Slot_ID
+        JOIN Time_Slot_Period tp ON tp.time_Slot_ID = m.time_Slot_ID JOIN Period p ON p.period_ID = tp.period_ID
+        WHERE m.CRN = ? AND d.day_ID = ? GROUP BY m.time_Slot_ID ORDER BY start_Time', [$crn, $letter]);
+    if (!$meetings) return ['open' => false, 'date' => $today, 'message' => 'This section does not meet today. Attendance opens during class time on its meeting days.'];
+    $time = $now->format('H:i:s');
+    $times = implode(' and ', array_map(fn ($m) => clockTime($m['start_Time']) . '–' . clockTime($m['end_Time']), $meetings));
+    foreach ($meetings as $m) {
+        if ($time >= $m['start_Time'] && $time <= $m['end_Time']) {
+            return ['open' => true, 'date' => $today, 'message' => 'Class is in session: attendance is open until ' . clockTime($m['end_Time']) . '.'];
+        }
+    }
+    return ['open' => false, 'date' => $today, 'message' => "Attendance can only be taken while class is in session: today $times (it is now " . $now->format('g:i A') . ').'];
+}
+
+// ---------- Faculty: take attendance for one student, in one of their own sections, during class ----------
 function recordAttendance(int $facultyId, array $form): array
 {
     $crn = registrationCrn($form['CRN'] ?? null);
@@ -675,24 +714,14 @@ function recordAttendance(int $facultyId, array $form): array
     if (!in_array($status, ['Present', 'Absent'], true)) fail('Choose Present or Absent.');
 
     return transaction(function () use ($facultyId, $crn, $studentId, $status) {
-        $sec = one('SELECT s.start_Date, s.end_Date FROM Course_Section cs JOIN Semester s ON s.semester_ID = cs.semester_ID
-          WHERE cs.CRN = ? AND cs.faculty_ID = ?', [$crn, $facultyId]);
-        if (!$sec) fail('That is not one of your sections.');
+        if (!one('SELECT 1 AS ok FROM Course_Section WHERE CRN = ? AND faculty_ID = ?', [$crn, $facultyId])) fail('That is not one of your sections.');
         if (!one('SELECT 1 AS ok FROM Enrollment WHERE CRN = ? AND student_ID = ?', [$crn, $studentId])) {
             fail('That student is not enrolled in this section.');
         }
-        $today = date('Y-m-d');
-        if ($today < $sec['start_Date'] || $today > $sec['end_Date']) {
-            fail("Today is outside {$sec['start_Date']} to {$sec['end_Date']}, this section's semester; attendance can only be taken while it is in session.");
-        }
-        $letter = todayLetter();
-        // Checked against every meeting this CRN has today (lecture or, for a four-credit
-        // Biology section, its separate lab), the same way a time clash is checked elsewhere.
-        $meetsToday = $letter !== null && one('SELECT 1 AS ok FROM ' . MEETINGS . ' m JOIN Time_Slot_Day d ON d.time_Slot_ID = m.time_Slot_ID
-          WHERE m.CRN = ? AND d.day_ID = ?', [$crn, $letter]);
-        if (!$meetsToday) fail('This section does not meet today; attendance can only be taken on a day it is scheduled to meet.');
+        $window = attendanceWindow($crn);
+        if (!$window['open']) fail($window['message']);
         run('INSERT INTO Attendance (student_ID, CRN, attendance_Date, attendance_Status) VALUES (?, ?, ?, ?)
-          ON DUPLICATE KEY UPDATE attendance_Status = VALUES(attendance_Status)', [$studentId, $crn, $today, $status]);
+          ON DUPLICATE KEY UPDATE attendance_Status = VALUES(attendance_Status)', [$studentId, $crn, $window['date'], $status]);
         return ['message' => "Attendance saved: student $studentId marked $status for today."];
     });
 }
