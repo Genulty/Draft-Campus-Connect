@@ -122,9 +122,19 @@ function createUser(int $adminId, array $form): array
             if ($major['level'] !== $level) fail("{$major['major_Name']} is a " . strtolower($major['level']) . ' program, so ' . ($level === 'Graduate' ? 'a graduate' : 'an undergraduate') . ' student cannot declare it.');
         } elseif ($role === 'Faculty') {
             $dept = one('SELECT dept_ID FROM Department WHERE dept_ID = ?', [$clean('dept_ID')]);
-            if (!$dept) fail('Choose a department.');
+            if (!$dept) fail('Choose a main department.');
             $load = $clean('load');
             if (!in_array($load, ['Full-time', 'Part-time'], true)) fail('Choose full-time or part-time.');
+            // F-F6, F-F7: full-time faculty may belong to up to 3 departments, part-time faculty to only 1.
+            $depts = [$dept['dept_ID']];
+            foreach (['dept_ID_2', 'dept_ID_3'] as $key) {
+                $more = $clean($key);
+                if ($more === '') continue;
+                if (!one('SELECT dept_ID FROM Department WHERE dept_ID = ?', [$more])) fail('Choose a department from the list.');
+                if (in_array($more, $depts, true)) fail('Choose each department only once.');
+                $depts[] = $more;
+            }
+            if ($load === 'Part-time' && count($depts) > 1) fail('Part-time faculty can belong to only one department.');
             $rank = $clean('rank');
             if (!in_array($rank, FACULTY_RANKS, true)) fail('Choose a rank.');
             $specialty = $clean('specialty');
@@ -173,7 +183,12 @@ function createUser(int $adminId, array $form): array
             $insert('Faculty', ['faculty_ID' => $id, 'specialty' => $specialty ?: null, 'rank' => $rank, 'faculty_Type' => $load]);
             if ($load === 'Full-time') $insert('Full_Time_Faculty', ['faculty_ID' => $id, 'no_Of_Classes' => 0]);
             else $insert('Part_Time_Faculty', ['faculty_ID' => $id, 'no_Of_Classes' => 0, 'date_Of_Appointment' => $today]);
-            $insert('Faculty_Department', ['faculty_ID' => $id, 'dept_ID' => $dept['dept_ID'], 'percent_Time' => 100, 'date_Of_Appointment' => $today]);
+            // Time split: 100%, 75/25 or 60/20/20, with the most on the main department.
+            $split = [1 => [100], 2 => [75, 25], 3 => [60, 20, 20]][count($depts)];
+            foreach ($depts as $i => $deptId) {
+                $insert('Faculty_Department', ['faculty_ID' => $id, 'dept_ID' => $deptId, 'percent_Time' => $split[$i], 'date_Of_Appointment' => $today]);
+            }
+            if (count($depts) > 1) $extra = ' Departments: ' . implode(', ', $depts) . '.';
         } elseif ($role === 'Admin') {
             $insert('Admin', ['admin_ID' => $id, 'security_Level' => $level]);
         } else {

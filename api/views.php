@@ -1701,8 +1701,11 @@ function viewCreateUser(array $u, array $q): array
         $fields[] = ['name' => 'major_ID', 'label' => 'Major', 'value' => '', 'options' => array_merge([['', 'Choose…']],
             array_map(fn ($m) => [$m['major_ID'], "{$m['major_Name']} ({$m['level']})"], $majors))];
     } elseif ($role === 'Faculty') {
-        $fields[] = ['name' => 'dept_ID', 'label' => 'Department', 'value' => '', 'options' => array_merge([['', 'Choose…']],
-            array_map(fn ($d) => [$d['dept_ID'], $d['dept_Name']], departments()))];
+        $deptOptions = array_map(fn ($d) => [$d['dept_ID'], $d['dept_Name']], departments());
+        $fields[] = ['name' => 'dept_ID', 'label' => 'Main department', 'value' => '', 'options' => array_merge([['', 'Choose…']], $deptOptions)];
+        // Optional extra departments (full-time faculty can belong to up to 3; part-time to 1).
+        $fields[] = ['name' => 'dept_ID_2', 'label' => 'Second department (optional)', 'value' => '', 'options' => array_merge([['', 'None']], $deptOptions)];
+        $fields[] = ['name' => 'dept_ID_3', 'label' => 'Third department (optional)', 'value' => '', 'options' => array_merge([['', 'None']], $deptOptions)];
         $fields[] = $load;
         $fields[] = ['name' => 'rank', 'label' => 'Rank', 'value' => 'Assistant Professor', 'options' => array_map(fn ($r) => [$r, $r], FACULTY_RANKS)];
         $fields[] = ['name' => 'specialty', 'label' => 'Specialty (optional)', 'value' => ''];
@@ -1725,7 +1728,8 @@ function viewCreateUser(array $u, array $q): array
     if ($level !== 'Read-Write') return ['title' => 'Create a user', 'subtitle' => READ_ONLY_NOTICE, 'blocks' => [$created]];
     return ['title' => 'Create a user', 'subtitle' => 'The new user gets an ID and a campus email to sign in with.', 'blocks' => [
         ['type' => 'form', 'title' => 'New user', 'endpoint' => 'create-user', 'submit' => 'Create user', 'fields' => $fields,
-            'note' => 'The password needs at least 8 characters, with a letter and a number.'],
+            'note' => 'The password needs at least 8 characters, with a letter and a number.'
+                . ($role === 'Faculty' ? ' Full-time faculty can belong to up to 3 departments; part-time faculty to 1. Time is split 100%, 75/25 or 60/20/20, with the most on the main department.' : '')],
         $created,
     ]];
 }
