@@ -27,6 +27,8 @@ function config(): array
             'password' => $fromFile['password'] ?? (getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : 'campus'),
             'database' => $fromFile['database'] ?? (getenv('DB_NAME') ?: 'campus_connect'),
             'campus_mail_recovery' => ($fromFile['campus_mail_recovery'] ?? false) === true,
+            // Set only on a server whose database holds fictional demonstration records (the class site).
+            'fictional_demo_data' => ($fromFile['fictional_demo_data'] ?? false) === true,
         ];
     }
     return $config;

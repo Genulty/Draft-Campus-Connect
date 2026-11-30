@@ -18,7 +18,12 @@ function statAccess(array $user, bool $manager=false): string {
  if (!$mode || ($manager && $mode!=='Institutional Research Manager')) throw new StatAccessError('Institutional Research Manager access is required for report management.');
  return $mode;
 }
+// A server whose own config file marks its database as fictional demonstration data shows every
+// calculated statistic in full: no small-group suppression and no publication step for reports.
+// Off by default, so any other deployment keeps the disclosure policy below. Logins and roles are unchanged.
+function statFictionalDemo():bool {return (config()['fictional_demo_data']??false)===true;}
 function statPolicy():array {
+ if(statFictionalDemo())return ['configured'=>true,'k'=>1,'proposed'=>false,'synthetic_verified'=>true,'mode'=>'fictional-demo-data','note'=>'Fictional demonstration data: every calculated statistic is shown in full.'];
  try{$r=one('SELECT minimum_Cell_Size AS k,is_Proposed AS proposed,policy_Note AS note FROM Stat_Analytics_Policy WHERE policy_ID=1');}
  catch(PDOException $e){if($e->getCode()!=='42S02')throw$e;$r=null;}
  if($r&&(!is_numeric($r['k'])||(int)$r['k']<2))$r=null;
@@ -183,7 +188,7 @@ function statLog(array $u,string $key,string $action,array $p,int $rows):void {
 function statDefinition(string $key):array {
  if(!isset(STAT_REPORTS[$key]))fail('Choose an authorized report template.');
  try{$r=one('SELECT * FROM Stat_Report_Definition WHERE report_Key=?',[$key]);}catch(PDOException $e){if($e->getCode()!=='42S02')throw$e;$r=null;}
- return$r??['report_Key'=>$key,'report_Title'=>STAT_REPORTS[$key][0],'description'=>STAT_REPORTS[$key][1],'publication_State'=>'Draft','revision'=>0];
+ return$r??['report_Key'=>$key,'report_Title'=>STAT_REPORTS[$key][0],'description'=>STAT_REPORTS[$key][1],'publication_State'=>statFictionalDemo()?'Published':'Draft','revision'=>0];
 }
 function statGenerate(string $key,array $p,array $policy):array{return match($key){'enrollment'=>statStudentBlocks($p,$policy),'courses'=>statCourseBlocks($p,$policy),'outcomes'=>statOutcomeBlocks($p,$policy),'progression'=>statProgressionBlocks($p,$policy),'faculty'=>statFacultyBlocks($p),default=>throw new RuleError('Unknown report template.')};}
 function statReportingDates():array {

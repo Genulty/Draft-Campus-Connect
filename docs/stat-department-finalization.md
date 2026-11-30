@@ -132,3 +132,9 @@ No production/shared database or live website was modified. Existing worktrees, 
 - `tests/statdept-occupancy.php`
 - `tests/statdept-schema.php`
 - `tests/statdept-synthetic-default.php`
+
+## Class demonstration site (fictional data)
+
+Campus Connect's class site holds only fictional students. Its server config file, `/etc/campus-connect/config.php`, sets `'fictional_demo_data' => true` (written by `deploy/lightsail-setup.sh`). With that setting, the Stat Department pages and CSV exports show every calculated statistic in full: no small-group suppression, no "Withheld for privacy" values and no report-publication step. Grades and records are not changed; logins, Stat roles (Analyst/Manager) and all other role permissions stay the same.
+
+The setting is off by default. Any server without it keeps the disclosure-policy behavior described above, and the tests in this document run without it.

@@ -76,6 +76,8 @@ return [
     'database' => 'campus_connect',
     // Password reset/change by a code sent to campus mail (the Inbox page).
     'campus_mail_recovery' => true,
+    // The class site holds only fictional students: show every Stat-Dept statistic in full.
+    'fictional_demo_data' => true,
 ];
 PHP
 chown root:www-data "$CONFIG_FILE"

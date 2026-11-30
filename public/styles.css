@@ -778,7 +778,7 @@ td.requirement-match { white-space: normal; min-width: 14rem; max-width: 24rem; 
 #ir-reporting-definitions dd {text-align:left;font-weight:400;margin-top:4px;line-height:1.5}
 .ir-method-item h3 {font-size:.85rem;margin:0 0 4px}
 .ir-method-item p {font-size:.82rem;color:#5c6b80;line-height:1.5;margin:0}
-.ir-report-table .table-wrap {max-height:360px;overflow:auto;overscroll-behavior:contain}
+.ir-report-table .table-wrap {max-height:600px;overflow:auto;overscroll-behavior:contain}
 .ir-report-table thead {position:sticky;top:0;background:#f5f7fb;z-index:1}
 .ir-report-table .table-head {padding:14px 16px}
 .ir-report-table h3 {font-size:.9rem}
