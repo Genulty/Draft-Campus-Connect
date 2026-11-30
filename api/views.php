@@ -1136,6 +1136,8 @@ function viewAdminRegister(array $u, array $q): array
     return ['title' => 'Register a student (admin-assisted)', 'subtitle' => $canUpdate ? null : READ_ONLY_NOTICE, 'blocks' => $blocks];
 }
 
+require_once __DIR__ . "/stat-analytics.php";
+
 // ---------------- Statistics department ----------------
 
 function viewStats(array $u, array $q): array
@@ -1756,8 +1758,15 @@ const VIEWS = [
     'update-user-info' => ['Update user info', ['Admin'], 'viewUpdateUserInfo'],
     'room-availability' => ['Room availability', ['Admin'], 'viewRoomAvailability'],
     'audit' => ['Audit log', ['Admin'], 'viewAudit'],
-    'stats' => ['Statistics', ['StatDept'], 'viewStats'],
-    'enrollment-counts' => ['Enrollment counts', ['StatDept'], 'viewEnrollmentCounts'],
+    'stats' => ['Institutional Overview', ['StatDept'], 'viewIROverview'],
+    'student-enrollment' => ['Student Enrollment', ['StatDept'], 'viewIRStudents'],
+    'course-analytics' => ['Course Analytics', ['StatDept'], 'viewIRCourses'],
+    'academic-outcomes' => ['Academic Outcomes', ['StatDept'], 'viewIROutcomes'],
+    'ir-progression' => ['Progression & Retention', ['StatDept'], 'viewIRProgression'],
+    'ir-faculty' => ['Faculty & Departments', ['StatDept'], 'viewIRFaculty'],
+    'ir-reports' => ['Reports', ['StatDept'], 'viewIRReports'],
+    'academic-reference' => ['Academic Reference', ['StatDept'], 'viewIRReference'],
+    'enrollment-counts' => ['Enrollment Counts', ['StatDept'], 'viewIREnrollmentCounts'],
     'master-schedule' => ['Master schedule', ['Faculty', 'Admin', 'Student'], 'viewMasterSchedule'],
     'catalog' => ['Course catalog', ['Student', 'Faculty', 'Admin', 'StatDept'], 'viewCatalog'],
     'programs' => ['Majors & minors', ['Student', 'Faculty', 'Admin', 'StatDept'], 'viewPrograms'],
@@ -1768,6 +1777,18 @@ const VIEWS = [
 
 function viewsFor(string $role): array
 {
+    if ($role === 'StatDept') return [
+        ['id'=>'stats','label'=>'Institutional Overview'],
+        ['id'=>'student-enrollment','label'=>'Student Enrollment'],
+        ['id'=>'course-analytics','label'=>'Course Analytics'],
+        ['id'=>'academic-outcomes','label'=>'Academic Outcomes'],
+        ['id'=>'ir-faculty','label'=>'Faculty & Departments'],
+        ['id'=>'ir-reports','label'=>'Institutional Reports'],
+        ['id'=>'catalog','label'=>'Course Catalog'],
+        ['id'=>'programs','label'=>'Majors & Minors'],
+        ['id'=>'inbox','label'=>'Inbox'],
+        ['id'=>'account','label'=>'My Account'],
+    ];
     $list = [];
     foreach (VIEWS as $id => [$label, $roles]) if (in_array($role, $roles, true)) $list[] = ['id' => $id, 'label' => $label];
     return $list;
@@ -1777,5 +1798,10 @@ function buildView(array $user, string $id, array $query): ?array
 {
     $view = VIEWS[$id] ?? null;
     if (!$view || !in_array($user['role'], $view[1], true)) return null;
-    return $view[2]($user, $query);
+    $page = $view[2]($user, $query);
+    if ($user['role'] === 'StatDept') {
+        $labels = array_column(viewsFor('StatDept'), 'label', 'id');
+        if (isset($labels[$id])) $page['title'] = $labels[$id];
+    }
+    return $page;
 }

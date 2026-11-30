@@ -19,6 +19,16 @@ require __DIR__ . '/student.php';
 require __DIR__ . '/mail.php';
 require __DIR__ . '/views.php';
 
+// Presentation metadata only; never an activation path for synthetic reporting.
+function portalEnvironment(): array
+{
+    if (getenv('CAMPUS_STAT_DEMO') !== '1') return ['demo' => false];
+    $verified = statSyntheticVerified();
+    $date = one('SELECT CURDATE() AS value')['value'];
+    statCloseSyntheticSnapshot();
+    return ['demo' => true, 'synthetic_verified' => $verified, 'evaluation_date' => $date, 'generated_at' => (new DateTimeImmutable('now', new DateTimeZone('America/New_York')))->format(DATE_ATOM)];
+}
+
 function respond(int $status, array $body): never
 {
     http_response_code($status);
@@ -30,6 +40,7 @@ function respond(int $status, array $body): never
 
 // Unexpected errors: log the details for the server, show a plain message to the user.
 set_exception_handler(function (Throwable $e) {
+    if ($e instanceof StatAccessError) respond(403, ['error' => $e->getMessage()]);
     if ($e instanceof RuleError) respond(422, ['error' => $e->getMessage()]);
     error_log('Campus Connect API error (' . get_class($e) . ')');
     respond(500, ['error' => 'Something went wrong. Please try again.']);
@@ -74,7 +85,7 @@ switch (true) {
 
     // Welcome page (numbers and the master schedule) and password reset (public). New accounts are created by an admin (create-user below).
     case $method === 'GET' && $path === '/api/welcome':
-        respond(200, welcomeInfo());
+        respond(200, welcomeInfo() + ['environment' => portalEnvironment()]);
 
     case $method === 'GET' && $path === '/api/master-schedule':
         respond(200, ['blocks' => masterSchedule($_GET)]);
@@ -96,9 +107,12 @@ switch (true) {
     case $method === 'POST' && $path === '/api/demo-mail':
         respond(200, demoMail($body));
 
+    case $method === 'GET' && $path === '/api/stat/export':
+        statExport(requireUser($user), $_GET);
+
     // Dashboard pages for the signed-in user's role
     case $method === 'GET' && $path === '/api/views':
-        respond(200, ['views' => viewsFor(requireUser($user)['role'])]);
+        respond(200, ['views' => viewsFor(requireUser($user)['role']), 'environment' => portalEnvironment()]);
 
     case $method === 'GET' && preg_match('#^/api/views/([a-z-]+)$#', $path, $m) === 1:
         $page = buildView(requireUser($user), $m[1], $_GET);
@@ -113,6 +127,7 @@ switch (true) {
             'add-section' => ['Student'], 'drop-section' => ['Student'],
             'add-major' => ['Student'], 'change-major' => ['Student'], 'drop-major' => ['Student'],
             'add-minor' => ['Student'], 'change-minor' => ['Student'], 'drop-minor' => ['Student'],
+            'stat-save-report' => ['StatDept'],
             'update-address' => $everyone, 'request-password-change' => $everyone,
             'verify-password-code' => $everyone, 'complete-password-change' => $everyone,
             'create-course' => ['Admin'], 'create-section' => ['Admin'], 'create-user' => ['Admin'], 'send-password-reset' => ['Admin'],
@@ -127,6 +142,7 @@ switch (true) {
             respond(403, ['error' => 'Your security level is Read-Only: you can view records but not change them.']);
         }
         respond(200, match ($m[1]) {
+            'stat-save-report' => statSaveReport($user, $body),
             'add-section' => addSection($user['id'], registrationCrn($body['CRN'] ?? null)),
             'drop-section' => dropSection($user['id'], registrationCrn($body['CRN'] ?? null)),
             'add-major' => addMajor($user['id'], $body),

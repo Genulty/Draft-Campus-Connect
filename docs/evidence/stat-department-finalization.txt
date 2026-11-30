@@ -1,0 +1,130 @@
+Stat Department application finalization — exact-base local verification
+Base: 573fc7a1093f65a0e394e2192c058641ee7ca714
+Branch: feature/stat-department-finalization
+Source: approved local 3075 candidate; existing demos preserved.
+Fixture: standard project schema/seed (240 students), existing main setup migrations, explicit local-only Stat staff/report policy fixture. No reconstructed history, private dump or 290-student overlay.
+Synthetic aggregate override: disabled; ordinary suppression enabled.
+
+stat-browser
+PASS 422 standard-seed Stat browser/API/CSV, four report choices, continuation, keyboard/mobile, suppression and cross-role assertions. No 290-student overlay.
+
+statdept-analytics
+PASS 318 StatDept disclosure, CSV, validated/repeated credits, raw legacy metrics, every-profile credit reconciliation, zeros and role assertions.
+
+statdept-schema
+PASS clean database migration twice; no inserted rules/accounts/reports; disclosure policy constraint.
+
+statdept-grade-disclosure
+PASS 24 grade-disclosure cases: correct grain, distinct support, repeats, homogeneity, zeros, complementary residuals, margins, and descendant protection.
+
+statdept-occupancy
+PASS 82 occupancy unit/canonical-mask/SQL reconciliation assertions.
+
+statdept-synthetic-default
+PASS 5 synthetic configuration guards: default, partial flags and absent/invalid attestation remain closed; no database access.
+
+bootstrap
+PASS same-session unsupported access denied; missing analytics schema keeps reads available, sensitive values protected and exports closed.
+
+student-acceptance
+PASS UC-01 and UC-05 browser login opens own Overview; anonymous views denied
+PASS UC-02 invalid login denied, account locked after three failures
+PASS UC-06/07/24/26/27 Add, reload, next schedule, cancel or confirm Drop, closed/no-enrollment rejection
+PASS UC-25 S-F3–S-F12 server rejects holds, prerequisites, levels, cap, seats, passed, conflict, and closed Add
+PASS UC-08/09/10/11/12 holds, grades, transcript, draft audit, advisors and empty states
+PASS UC-13–21 catalog/program browsing and prerequisites by ID/title with both no-result cases
+PASS UC-22 S-F14/15/16/17/18 address persistence, immutable ID/email, another student’s reads and writes
+PASS UC-28–41 major/minor add, change, drop, cap, invalid and undeclared; persists after reload
+PASS UC-03/04/23 standard recovery fails closed; local owner-only verification and password update
+PASS UC-03 conditional fixture: locked account remains unable to read mail; fixture-delivered reset link works once
+
+admin-access
+PASS A-R2/A-R3: Admin read views match; browser user/department/section/student lookup works; institutional write controls hidden or disabled.
+PASS A-F2: 12 Admin-only routes denied Read-Only, Student, Faculty, StatDept and anonymous requests; institutional records, reset rows and audit logs unchanged.
+PASS A-R4/A-R6/A-R43/A-R44: same valid update denied for Read-Only and persisted for Read-Write after Chromium refresh; audit entry saved. The browser Save control also saved and kept the selected record.
+PASS create/delete/workflows: Read-Write created a department, placed and removed a hold, registered an eligible student, and cancelled the under-enrolled fixture section with an internal notice. Read-Only and held-student attempts were refused.
+PASS reset gate: Read-Only 403; Read-Write reached the normal delivery-disabled guard. Secure delivery was not tested.
+
+create-section
+PASS Chromium: faculty options matched the catalog department and switching cleared the instructor. Preview and save showed all three conflicts for CS110 / Carlos Miller / ACB-103 and left data unchanged.
+PASS HTTP/MySQL: permission gates, no-write preview, successful saves, second assignment allowed, third rejected, back-to-back accepted, lecture/lab conflicts isolated, and saved section visible in Master Schedule.
+
+security
+/opt/homebrew/Cellar/mysql/26.10.0_1/bin/mysqld  Ver 26.10.0 for macos26.6 on arm64 (Homebrew)
+PASS: native InnoDB reset-attempt durability/limits, malformed/expired/used/superseded requests, 12 simultaneous wrong-code attempts, 6 simultaneous issuances, 2 simultaneous completions (one succeeds), 8 simultaneous failed logins, session revocation/locks/legacy rejection, role checks, unauthorized inbox, and production recovery shutdown.
+PASS: 38 registration-router regression checks with genuine credential-bound fixture sessions (401/403/422).
+PASS: actual HTTP production fail-closed recovery, owner-only local demo, counter enforcement, role permissions, regenerated session IDs, password-change/lock revocation across sessions, and sanitized logs.
+
+major-preview
+PASS: SELECT-only comparisons for 240 existing students and pure calculation edge cases (no DB fixtures).
+{
+    "students": 240,
+    "graduate": 60,
+    "no_history": 79,
+    "repeated_courses": 28,
+    "multiple_majors": 5,
+    "with_minor": 36,
+    "future_enrollment_students": 0
+}
+PASS: SELECT-only comparisons for 240 existing students and pure calculation edge cases (no DB fixtures).
+{
+    "students": 240,
+    "graduate": 60,
+    "no_history": 79,
+    "repeated_courses": 28,
+    "multiple_majors": 5,
+    "with_minor": 36,
+    "future_enrollment_students": 0
+}
+PASS: CS to Economics preview and real change agree, 59 earned credits and transcript unchanged, preserved secondary major and minor, unavailable and invalid rules, unauthenticated rejection, no preview writes.
+
+registration-windows-browser
+PASS: Full-time guidance and semester-wide registrations remain stable while switching departments.
+PASS: Chromium rendered both-open, add-only, drop-only, last-drop-day, both-closed, and no-enrollment states; disabled controls blocked dispatch; semester/department navigation and hash passed; no browser errors. Requests/actions intercepted; no MySQL access.
+
+faculty-lab-visibility-browser
+PASS: 12 desktop/mobile pages across all five affected faculty plus a no-lab faculty member; all six FA26 labs rendered with exact meeting fields, Lecture/Lab labels, grouping by parent CRN, semester switches/refresh, responsive table scrolling, and no console errors. Real SELECT-only payloads; HTTP intercepted.
+
+faculty-schedule-periods-browser
+{"width":1440,"semester":"FA26","periods":[1,2,3,4,5,6,7],"labCRN":10469,"clear":"semester retained"}
+{"width":1440,"semester":"SP27","periods":[1,2,3,4,5,6,7],"labCRN":10569,"clear":"semester retained"}
+{"width":390,"semester":"FA26","periods":[1,2,3,4,5,6,7],"labCRN":10469,"clear":"semester retained"}
+{"width":390,"semester":"SP27","periods":[1,2,3,4,5,6,7],"labCRN":10569,"clear":"semester retained"}
+PASS real Faculty browser/API: 28 period selections, exact lecture/lab CRNs, semester updates, combined meeting filters and Clear Filters at desktop/mobile.
+
+degree-audit-navigation-browser
+PASS 90 exact checklist destinations: desktop/mobile keyboard + touch, major/minor/second-major, missing-rule sections, preview retained; academic records unchanged.
+
+transcript-credit-surfaces
+PASS 100001: Transcript, Degree Audit, Overview agree at 59 / Junior after repeated reads.
+PASS 100018: Transcript, Degree Audit, Overview agree at 50 / Sophomore after repeated reads.
+
+section-capacity-browser
+PASS: Chromium rejected 9 invalid inputs without submitting, accepted 4 valid inputs, preserved semester/room fields, and reported no script errors. No HTTP requests or database writes.
+
+section-scheduling-browser
+PASS: 8 intercepted Admin submissions show the actual handler's scheduling success/errors, preserve selected values, display type/credits and matching guidance, and retain capacity validation; no JavaScript/unexpected console errors (3 expected HTTP 422 diagnostics). No real API or database writes.
+
+Pure/SQLite regression final results
+registration-windows: PASS
+registration-program-access: PASS
+registration-requirements: PASS
+registration-prerequisites: PASS
+registration-course-groups: PASS
+academic-standing: PASS
+standing-registration: PASS
+registration-locking: PASS
+degree-audit: PASS
+transcript-credit-repeats: PASS
+section-capacity: PASS
+section-scheduling: PASS
+dashboard-filter-validation: PASS
+faculty-schedule-periods: PASS
+
+Initial local runner setup needed NODE_PATH/CHROME_PATH; DB-dependent tests were rerun with the owned socket. The isolated registration-window test bootstrap now declares the Student role used by the shared renderer. Final relevant runs passed.
+
+Limitations: standard password delivery remains unverified/blocked, conditional recovery fixtures verify only the local flow. This is not a cohort-capacity, concurrent course-add, academic-policy, official census, retention or graduation-rate approval. Admin both-hold and unexpected-classification examples are absent from the seed and reported untested by that live test.
+
+Safety review: academic handlers, existing schema/seed and Student/Faculty/Admin APIs unchanged; reporting migration is structure-only; no detected private keys/tokens, dumps, attestation files or runtime credentials in scope. The public project fixture password is not a deployment secret. Unconfigured policy/schema keeps sensitive output protected and exports closed.
+
+Syntax: all 17 changed/new PHP/JS/shell files passed. Git working and staged whitespace checks are required before commit. Structure migration tested twice in a fresh database, empty and without inserted rows.
