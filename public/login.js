@@ -5,27 +5,45 @@ const dashboardPage = document.getElementById('dashboard-page');
 const form = document.getElementById('login-form');
 const message = document.getElementById('message');
 
+let portalEnvironmentState = {demo:false};
+function updateEnvironmentPresentation(environment) {
+  portalEnvironmentState = environment || {demo:false};
+  // Environment details remain available to the centralized reporting reference.
+}
+
+function clearStatReference() {
+  const reference = document.getElementById('ir-reporting-definitions');
+  reference?.close(); reference?.remove();
+}
+
 async function showDashboard(user) {
+  clearStatReference();
+  dashboardPage.dataset.role = user.role;
   document.getElementById('me-name').textContent = user.name;
   document.getElementById('me-email').textContent = user.email;
-  document.getElementById('me-role').textContent = user.role === 'StatDept' ? 'Stat-Dept' : user.role;
+  document.getElementById('me-role').textContent = user.role === 'StatDept' ? 'Stat Department' : user.role;
   document.getElementById('me-id').textContent = `ID ${user.id}`;
-  document.getElementById('portal-name').textContent = `${user.role === 'StatDept' ? 'Stat-Dept' : user.role} portal`;
+  document.getElementById('portal-name').textContent = user.role === 'StatDept' ? 'Institutional Research & Analytics' : `${user.role} portal`;
   welcomePage.hidden = true;
   loginPage.hidden = true;
   dashboardPage.hidden = false;
-  const { views } = await (await fetch('/api/views')).json();
+  const { views, environment } = await (await fetch('/api/views')).json();
+  updateEnvironmentPresentation(environment);
   const nav = document.getElementById('nav');
-  nav.replaceChildren(...views.map((v) => {
+  const links = views.map((v) => {
     const a = document.createElement('a');
     a.href = `#${v.id}`;
-    a.textContent = v.label;
+    a.textContent = user.role === 'StatDept' && v.id === 'ir-reports' ? 'Institutional Reports' : v.label;
     a.dataset.view = v.id;
     return a;
-  }));
+  });
+  nav.replaceChildren(...(user.role === 'StatDept' ? irSidebarGroups(links) : links));
   return openDashboardLocation();
 }
 
+// Retain direct links to the original counts report and reference landing page.
+const statAnalyticsViews = ['stats', 'student-enrollment', 'course-analytics', 'enrollment-counts', 'academic-outcomes', 'ir-progression', 'ir-faculty', 'ir-reports'];
+const statLegacyNavigation = { 'enrollment-counts': 'student-enrollment', 'academic-reference': 'catalog', 'ir-progression': 'student-enrollment', 'prereq-search': 'catalog' };
 let currentView = null;
 let currentParams = {};
 let viewRequestId = 0;
@@ -36,16 +54,32 @@ function openDashboardLocation() {
   const id = separator < 0 ? hash : hash.slice(0, separator);
   const params = Object.fromEntries(new URLSearchParams(separator < 0 ? '' : hash.slice(separator + 1)));
   const links = [...document.querySelectorAll('#nav a[data-view]')];
+  if (dashboardPage.dataset.role === 'StatDept' && Object.hasOwn(statLegacyNavigation, id)) {
+    return openView(id, params, null, 'replace');
+  }
   const wanted = links.find((a) => a.dataset.view === id);
   const target = wanted || links[0];
   if (target) return openView(target.dataset.view, wanted ? params : {}, null, 'replace');
 }
 
 async function openView(id, params = {}, flash = null, historyMode = 'push') {
+  if (dashboardPage.dataset.role === 'StatDept' && id === 'ir-reports' && params.report === 'progression') {
+    params = {...params, report:'enrollment', dept:'', course:''};
+    historyMode = 'replace';
+  }
+  document.getElementById('ir-reporting-definitions')?.close();
   const requestId = ++viewRequestId;
+  const previousView = currentView;
   currentView = id;
   currentParams = params;
-  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === id));
+  const navigationId = dashboardPage.dataset.role === 'StatDept' ? (statLegacyNavigation[id] ?? id) : id;
+  document.querySelectorAll('#nav a').forEach((a) => {
+    const active = a.dataset.view === navigationId;
+    a.classList.toggle('active', active);
+    if (dashboardPage.dataset.role === 'StatDept') {
+      if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+  });
   const qs = new URLSearchParams(params).toString();
   const hash = `#${id}${qs ? `?${qs}` : ''}`;
   if (location.hash !== hash) {
@@ -95,9 +129,23 @@ async function openView(id, params = {}, flash = null, historyMode = 'push') {
       history.replaceState(null, '', `#${id}?${new URLSearchParams(currentParams)}`);
     }
   }
-  title.textContent = page.title;
-  subtitle.textContent = page.subtitle || '';
-  blocks.replaceChildren(...(flash ? [renderFlash(flash)] : []), ...(page.blocks || []).map((b) => renderBlock(b, id)));
+  // Carry only the server-validated semester across Stat analytics navigation.
+  // Department/course filters belong to each report; other roles retain their own navigation.
+  if (dashboardPage.dataset.role === 'StatDept' && statAnalyticsViews.includes(id) && res.ok) {
+    const selected = (page.blocks || []).find(b => b.type === 'filters')?.filters.find(f => f.name === 'semester')?.value;
+    if (selected) {
+      currentParams = { ...params, semester: selected };
+      history.replaceState(null, '', `#${id}?${new URLSearchParams(currentParams)}`);
+      for (const link of document.querySelectorAll('#nav a[data-view]')) {
+        if (statAnalyticsViews.includes(link.dataset.view)) link.href = `#${link.dataset.view}?${new URLSearchParams({semester: selected})}`;
+      }
+    }
+  }
+  title.textContent = dashboardPage.dataset.role === 'StatDept' ? irPageTitle(id, page.title) : page.title;
+  subtitle.textContent = dashboardPage.dataset.role === 'StatDept' ? irPageSubtitle(page, id) : (page.subtitle || '');
+  const content = dashboardPage.dataset.role === 'StatDept' ? renderStatPage(page, id) : (page.blocks || []).map((b) => renderBlock(b, id));
+  blocks.replaceChildren(...(flash ? [renderFlash(flash)] : []), ...content);
+  if (dashboardPage.dataset.role === 'StatDept' && previousView !== id) { document.querySelector('.content').scrollTop = 0; window.scrollTo({ top: 0, left: 0 }); }
 }
 
 function renderStudentOverview(overview, viewId) {
@@ -756,7 +804,37 @@ function el(tag, className, text) {
 }
 
 // onFilter: what a filter change does. By default it reloads the dashboard page with the new values.
+function renderIRBlock(block) {
+  const card = el('section', 'table-card ir-card');
+  if (block.type === 'ir-note') {
+    const note=el(block.compact ? 'details' : 'section','ir-note');
+    note.append(el(block.compact ? 'summary' : 'h3',null,block.title),el('p',null,block.message));
+    return note;
+  }
+  if (block.type === 'ir-links') {
+    const links = el('div', 'ir-links');
+    for (const link of block.links) { const a=el('a','row-action secondary',link.label);a.href='#'+link.id;links.append(a); }
+    card.append(links);return card;
+  }
+  if (block.type === 'ir-export') {
+    card.append(el('p','muted',block.note));
+    if(block.enabled){const a=el('a','row-action','Download aggregate CSV');a.href=block.href;card.append(a);}
+    else card.append(el('p',null,'CSV unavailable until internal publication and disclosure configuration.'));
+    return card;
+  }
+  card.append(el('h3',null,block.title));
+  const list=el('div','ir-chart');list.setAttribute('role','list');
+  const max=Math.max(1,...block.series.filter(s=>typeof s.value==='number').map(s=>s.value));
+  for(const item of block.series){const row=el('div','ir-chart-row');row.setAttribute('role','listitem');
+    row.append(el('span','ir-chart-label',item.label),el('strong','ir-chart-value',String(item.value)));
+    const track=el('div','ir-chart-track');track.setAttribute('aria-hidden','true');
+    if(typeof item.value==='number'){const bar=el('span','ir-chart-bar');bar.style.width=(100*item.value/max)+'%';track.append(bar);}
+    row.append(track);list.append(row);
+  }card.append(list,el('p','muted small','Chart uses the same released values as its reporting table; protected values are not plotted.'));return card;
+}
+
 function renderBlock(block, viewId, onFilter = (params) => openView(viewId, params)) {
+  if (block.type?.startsWith('ir-')) return renderIRBlock(block);
   if (block.type === 'student-overview') return renderStudentOverview(block, viewId);
   if (block.type === 'degree-audit') return renderDegreeAudit(block.audit, block.major_options ?? {});
   if (block.type === 'stats') {
@@ -807,6 +885,11 @@ if (block.type === 'empty-major') {
       }
       select.addEventListener('change', () => {
         const params = Object.fromEntries([...bar.querySelectorAll('select')].map((s) => [s.name, s.value]));
+        if(viewId === 'ir-reports' && f.name === 'report') {
+          if(!['courses','outcomes'].includes(params.report)) params.dept = '';
+          if(params.report !== 'courses') params.course = '';
+        }
+        if(['course-analytics','ir-reports','enrollment-counts'].includes(viewId) && f.name === 'dept' && 'course' in params) params.course = '';
         onFilter({ ...block.params, ...params });
       });
       label.append(select);
@@ -976,7 +1059,29 @@ item.append(availability);
   const wrap = el('div', 'table-wrap');
   const table = el('table');
   const tr = el('tr');
-  for (const c of block.columns) tr.append(el('th', null, c));
+  for (const [column, c] of block.columns.entries()) {
+    const th = el('th', null, block.sortable ? null : c);
+    if (block.sortable) {
+      th.setAttribute('scope', 'col'); th.setAttribute('aria-sort', 'none');
+      const sort = el('button', 'ir-sort', c + ' ↕'); sort.type = 'button';
+      sort.setAttribute('aria-label', 'Sort by ' + c);
+      sort.addEventListener('click', () => {
+        const ascending = th.getAttribute('aria-sort') !== 'ascending';
+        [...tr.children].forEach(h => h.setAttribute('aria-sort', 'none'));
+        th.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+        const rows = [...body.rows];
+        rows.sort((a,b) => {
+          const x=a.cells[column].textContent,y=b.cells[column].textContent;
+          const withheld = value => ['Protected', 'Withheld for privacy'].includes(value);
+          if(withheld(x)||withheld(y))return x===y?0:withheld(x)?1:-1;
+          const numeric = /^-?\d+(?:\.\d+)?%?$/;
+          const order = numeric.test(x) && numeric.test(y) ? Number(x.replace('%','')) - Number(y.replace('%','')) : x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});
+          return (ascending?1:-1)*order;
+        }); rows.forEach(row => body.append(row));
+      }); th.append(sort);
+    }
+    tr.append(th);
+  }
   if (block.action) tr.append(el('th'));
   const keyIndex = block.action ? block.columns.indexOf(block.action.column) : -1;
   table.append(el('thead'));
@@ -1223,10 +1328,13 @@ document.getElementById('nav').addEventListener('click', (e) => {
   const a = e.target.closest('a[data-view]');
   if (!a) return;
   e.preventDefault();
-  openView(a.dataset.view);
+  const params = dashboardPage.dataset.role === 'StatDept' && statAnalyticsViews.includes(a.dataset.view)
+    ? Object.fromEntries(new URLSearchParams(a.hash.split('?')[1] || '')) : {};
+  openView(a.dataset.view, params);
 });
 
 function showLogin() {
+  clearStatReference();
   dashboardPage.hidden = true;
   welcomePage.hidden = true;
   loginPage.hidden = false;
@@ -1442,6 +1550,7 @@ function renderMail(messages) {
 
 // ---------- Welcome page ----------
 function showWelcome() {
+  clearStatReference();
   dashboardPage.hidden = true;
   loginPage.hidden = true;
   welcomePage.hidden = false;
@@ -1465,6 +1574,7 @@ async function loadWelcome() {
     const res = await fetch('/api/welcome');
     if (!res.ok) return;
     const info = await res.json();
+    updateEnvironmentPresentation(info.environment);
     if (info.current) document.getElementById('w-semester').textContent = `${info.current} semester`;
     const reg = document.getElementById('w-registration');
     const r = info.registration;

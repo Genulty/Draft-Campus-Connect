@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="nav"></div><h1 id="page-title"></h1><p id="page-subtitle"></p><div id="page-blocks"></div>' }));
     await page.goto('http://isolated.invalid/');
-    await page.addScriptTag({ content: `${openView}\n${renderer}\nwindow.submissions=[]; window.requests=[]; async function runAction(endpoint,body) { submissions.push({endpoint,body}); } window.fetch=async url=>{ requests.push(url); return {status:200,json:async()=>window.fixturePage}; };` });
+    await page.addScriptTag({ content: `const dashboardPage = document.createElement("div"); dashboardPage.dataset.role = "Student";\n${openView}\n${renderer}\nwindow.submissions=[]; window.requests=[]; async function runAction(endpoint,body) { submissions.push({endpoint,body}); } window.fetch=async url=>{ requests.push(url); return {status:200,json:async()=>window.fixturePage}; };` });
     for (const [name, fixture] of Object.entries(pages)) {
       await page.evaluate(async fixture => { window.fixturePage=fixture; submissions.length=0; await openView('register',{semester:'SP27'}); }, fixture);
       assert.equal(await page.locator('#page-subtitle').textContent(), fixture.subtitle);

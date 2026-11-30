@@ -725,3 +725,127 @@ td.requirement-match { white-space: normal; min-width: 14rem; max-width: 24rem; 
 .audit-checklist-link { color: var(--navy, #203b66); text-underline-offset: .2em; }
 .audit-section[id], .audit-program[id] { scroll-margin-top: 1.5rem; }
 .audit-checklist-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* Institutional Research: scoped additions preserve other portal layouts. */
+#dashboard-page[data-role="StatDept"] .sidebar {max-height:100dvh;overflow-y:auto}
+.ir-links {display:flex;flex-wrap:wrap;gap:12px}
+.ir-card {padding:20px}
+.ir-chart {display:grid;gap:12px;margin-top:14px}
+.ir-chart-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px}
+.ir-chart-label {overflow-wrap:anywhere;font-size:.9rem}
+.ir-chart-value {font-variant-numeric:tabular-nums;font-size:.9rem}
+.ir-chart-track {grid-column:1/-1;height:7px;background:#edf1f7;border-radius:5px;overflow:hidden}
+.ir-chart-bar {display:block;height:100%;background:#3e658c;border-radius:5px}
+.ir-sort {border:0;background:transparent;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:normal}
+.ir-sort:focus-visible,.ir-links a:focus-visible {outline:2px solid #3668a0;outline-offset:4px}
+@media(max-width:900px){#dashboard-page[data-role="StatDept"] .sidebar{max-height:none;overflow:visible}.ir-card{padding:14px}}
+
+.ir-note {border-left:3px solid #aabbd0;background:#edf2f8;padding:12px 16px;border-radius:4px;color:#3e4e65}
+.ir-note h3,.ir-note summary {font-size:.88rem;font-weight:650;margin:0}
+.ir-note p {font-size:.88rem;line-height:1.5;margin:4px 0 0}
+.ir-note summary {cursor:pointer;min-height:24px}
+.ir-note summary:focus-visible {outline:2px solid #3668a0;outline-offset:3px}
+
+/* StatDept presentation: no changes to other portals or released reporting values. */
+#dashboard-page[data-role="StatDept"] #page-blocks {gap:16px}
+#dashboard-page[data-role="StatDept"] .content {max-width:1600px;min-width:0}
+.ir-context {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
+.ir-badge {font-size:.73rem;font-weight:650;padding:4px 8px;border-radius:5px;background:#e6edf7;color:#294a74}
+.ir-badge.is-provisional {background:#f7f0de;color:#725b21}
+.ir-text-button {border:0;background:none;color:#254f83;font:inherit;font-size:.85rem;text-decoration:underline;text-underline-offset:3px;padding:6px 0;cursor:pointer}
+.ir-text-button:focus-visible,.ir-disclosure>summary:focus-visible,.ir-protected:focus-visible {outline:2px solid #3668a0;outline-offset:4px}
+.ir-context .ir-text-button {margin-left:auto}
+.ir-kpis {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.ir-primary-kpis {grid-template-columns:repeat(4,minmax(0,1fr))}
+.ir-kpi {background:#fff;border:1px solid #dce4ef;border-radius:10px;padding:16px;min-width:0}
+.ir-kpi h3 {font-size:.8rem;color:#5a6b83;font-weight:600;line-height:1.35;margin:0 0 8px}
+.ir-kpi-value {font-size:1.6rem;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ir-kpi p {font-size:.72rem;line-height:1.4;margin:7px 0 0}
+.ir-disclosure {border:1px solid #dce4ef;border-radius:9px;background:white;min-width:0;scroll-margin-top:18px}
+.ir-disclosure>summary {padding:14px 16px;cursor:pointer;color:#243e63;font-size:.9rem;font-weight:600}
+.ir-disclosure-body {display:grid;gap:14px;padding:0 16px 16px;min-width:0}
+.ir-disclosure-body>.table-card {border:0;box-shadow:none;border-radius:0}
+.ir-section {display:grid;gap:12px;min-width:0}
+.ir-section-heading h2 {font-size:1.02rem;margin:4px 0 0;color:#243e63}
+.ir-section-heading p {margin:4px 0 0}
+.ir-comparison-grid {display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+.ir-metric-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0;background:#fff;border-radius:9px;padding:8px 16px;min-width:0}
+.ir-metric-list>div {display:flex;justify-content:space-between;gap:18px;padding:10px 0;border-bottom:1px solid #edf0f5;min-width:0}
+.ir-metric-list dt {font-size:.85rem;color:#56667d;overflow-wrap:anywhere}
+.ir-metric-list dd {font-size:.9rem;font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere}
+#ir-reporting-definitions .ir-metric-list {display:block;padding:0}
+#ir-reporting-definitions .ir-metric-list>div {display:block}
+#ir-reporting-definitions dd {text-align:left;font-weight:400;margin-top:4px;line-height:1.5}
+.ir-method-item h3 {font-size:.85rem;margin:0 0 4px}
+.ir-method-item p {font-size:.82rem;color:#5c6b80;line-height:1.5;margin:0}
+.ir-report-table .table-wrap {max-height:360px;overflow:auto;overscroll-behavior:contain}
+.ir-report-table thead {position:sticky;top:0;background:#f5f7fb;z-index:1}
+.ir-report-table .table-head {padding:14px 16px}
+.ir-report-table h3 {font-size:.9rem}
+.ir-report-table td {padding:9px 12px;font-size:.84rem}
+.ir-report-table th {padding:10px 12px;font-size:.74rem}
+.ir-report-table table {min-width:0}
+.ir-protected {color:#64748b;text-decoration:underline dotted;text-underline-offset:3px;font-size:.85rem}
+.ir-qualification {font-size:.82rem;color:#596b83;line-height:1.45;margin:0;padding:9px 12px;border-left:3px solid #b2bfd1;background:#eef3f9}
+.ir-comparison {padding:16px;min-width:0}
+.ir-comparison>h3 {font-size:.95rem;margin:0 0 6px}
+.ir-comparison .ir-card {padding:0;border:0;box-shadow:none}
+.ir-comparison .ir-chart {gap:9px;margin-top:12px}
+.ir-comparison .ir-chart-track {height:5px}
+.ir-comparison .ir-chart-label,.ir-comparison .ir-chart-value {font-size:.82rem}
+.ir-comparison .ir-text-button {display:block;margin-top:10px}
+.ir-empty {padding:24px;border:1px solid #dce4ef;border-radius:10px;background:#fff}
+@media(max-width:1100px){.ir-kpis,.ir-primary-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.ir-comparison-grid,.ir-metric-list{grid-template-columns:1fr}.ir-context .ir-text-button{margin-left:0}.ir-context{gap:6px 10px}.ir-kpi{padding:12px}.ir-kpi-value{font-size:1.35rem}.ir-kpi h3{font-size:.75rem}.ir-report-table .table-wrap{max-height:320px}.ir-disclosure-body{padding:0 10px 12px}.ir-metric-list{padding:4px 12px}.ir-disclosure>summary{padding:12px}.ir-report-table td{padding:8px 10px}}
+.ir-export-toolbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid #dce4ef;background:white;border-radius:9px}
+.ir-export-toolbar strong {font-size:.88rem}
+.ir-export-toolbar p {margin:4px 0 0}
+.ir-export-toolbar a {display:inline-flex;align-items:center;justify-content:center;padding:9px 12px;border-radius:6px;font-size:.82rem;font-weight:600;text-decoration:none;background:#2f5894;color:white}
+.ir-export-toolbar a:focus-visible {outline:2px solid #24477c;outline-offset:3px}
+.ir-report-table th {white-space:normal}
+.ir-report-table td[data-ir-wrap] {white-space:normal;min-width:120px;max-width:26rem}
+.ir-quick-links {display:flex;flex-wrap:wrap;gap:10px 20px;padding:4px 0;font-size:.83rem}
+.ir-quick-links a {color:#2b4e7c;text-underline-offset:3px}
+.ir-quick-links a:focus-visible {outline:2px solid #3668a0;outline-offset:4px}
+
+/* Same program table in both preview and expanded states. */
+.ir-programs-table .table-wrap { max-height: none; }
+.ir-programs-table tbody tr[hidden] { display: none; }
+.ir-programs-table .ir-programs-caption { padding: 0 12px; margin: 0 0 8px; }
+.ir-programs-table > .ir-text-button { display: block; margin: 10px 12px 12px; }
+.ir-programs-table table { table-layout: fixed; width: 100%; }
+.ir-programs-table th:last-child { width: 156px; }
+.ir-programs-table td:last-child { white-space: normal; overflow-wrap: break-word; }
+
+/* Shared Stat Department methodology reference; other portal layouts are unchanged. */
+.ir-definitions-dialog {width:min(54rem,calc(100vw - 32px));max-height:calc(100dvh - 40px);padding:0;border:1px solid #dce4ef;border-radius:12px;color:#243e63;background:#fff;box-sizing:border-box;overflow:auto}
+.ir-definitions-dialog::backdrop {background:rgba(19,35,59,.45)}
+.ir-definitions-heading {position:sticky;top:0;z-index:1;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid #e3e7ef}
+.ir-definitions-heading h2 {font-size:1.1rem;line-height:1.4;margin:0}
+.ir-definitions-heading button:focus-visible {outline:2px solid #3668a0;outline-offset:3px}
+.ir-definitions-body {display:grid;gap:14px;padding:16px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:650px){.ir-definitions-body .ir-metric-list{grid-template-columns:1fr}.ir-definitions-heading{align-items:flex-start}}
+
+/* Stat Department navigation groups retain the existing portal link styling. */
+#dashboard-page[data-role="StatDept"] .ir-nav-group { display: flex; flex-direction: column; gap: 2px; }
+#dashboard-page[data-role="StatDept"] .ir-nav-group + .ir-nav-group { margin-top: 12px; }
+#dashboard-page[data-role="StatDept"] .ir-nav-label { padding: 2px 10px 4px; color: #b4c5df; font-size: .68rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.ir-quick-links a[aria-current="page"] { color: #16213a; font-weight: 700; text-decoration-thickness: 2px; }
+@media (max-width: 860px) {
+  #dashboard-page[data-role="StatDept"] .sidebar nav { flex-direction: column; }
+  #dashboard-page[data-role="StatDept"] .ir-nav-group { flex-direction: row; flex-wrap: wrap; }
+  #dashboard-page[data-role="StatDept"] .ir-nav-label { flex-basis: 100%; }
+  #dashboard-page[data-role="StatDept"] .ir-nav-group + .ir-nav-group { margin-top: 8px; }
+}
+
+/* Institutional Reports is a compact export workspace, scoped to this page. */
+.page-heading[data-view="ir-reports"] + #page-blocks .filters label { white-space: nowrap; }
+.page-heading[data-view="ir-reports"] + #page-blocks .ir-report-selection { padding: 16px; border: 1px solid #dce4ef; border-radius: 9px; background: #fff; }
+.ir-report-selection h2 { margin: 0 0 12px; font-size: 1rem; }
+.ir-report-filters { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0 0 18px; }
+.ir-report-filters div { min-width: 0; }
+.ir-report-filters dt { font-size: .75rem; color: #596780; margin-bottom: 4px; }
+.ir-report-filters dd { margin: 0; font-size: .88rem; font-weight: 500; overflow-wrap: anywhere; }
+.ir-report-download { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 6px; text-decoration: none; }
+.ir-report-download:focus-visible { outline: 2px solid #3668a0; outline-offset: 3px; }
+@media (max-width: 650px) { .ir-report-filters { flex-direction: column; gap: 12px; } .ir-report-download { width: 100%; } }
