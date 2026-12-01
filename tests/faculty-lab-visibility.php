@@ -43,8 +43,13 @@ $labs=rows("SELECT cs.faculty_ID AS owner, cs.semester_ID AS semester, 'Lab' AS 
     JOIN Period p ON p.period_ID=tp.period_ID JOIN Room r ON r.room_ID=lab.lab_ID JOIN Building b ON b.building_ID=r.building_ID
     LEFT JOIN User u ON u.user_ID=cs.faculty_ID ORDER BY cs.CRN");
 $fa26Labs=array_values(array_filter($labs,fn($row)=>$row['semester']==='FA26'));
-check(count($fa26Labs)===6 && count(array_unique(array_column($fa26Labs,'owner')))===5,'The six FA26 labs/five faculty must be present');
-check(array_column($fa26Labs,'CRN')===[10469,10470,10471,10479,10480,10481],'FA26 lab CRNs differ from inspected records');
+// The plain seed (no Fall 2022 term) keeps its exact inspected records; rebuilt academic data
+// (db/build-academic-records.php) is checked against the same rule derived from the data.
+$seedBaseline=!one("SELECT 1 AS ok FROM Semester WHERE semester_ID='FA22'");
+$expectedFa26Labs=$seedBaseline ? [10469,10470,10471,10479,10480,10481]
+    : array_map('intval',array_column(rows("SELECT cs.CRN FROM Course_Section cs JOIN Course c USING (course_ID) WHERE cs.semester_ID='FA26' AND c.course_Credits=4 ORDER BY cs.CRN"),'CRN'));
+if ($seedBaseline) check(count($fa26Labs)===6 && count(array_unique(array_column($fa26Labs,'owner')))===5,'The six FA26 labs/five faculty must be present');
+check($fa26Labs && array_map('intval',array_column($fa26Labs,'CRN'))===$expectedFa26Labs,'FA26 lab CRNs differ from inspected records (every four-credit section has exactly one lab)');
 $expected=[];
 foreach ([...$lectures,...$labs] as $row) $expected[$row['owner']][$row['semester']][]=$row;
 $rosterStudents=[];
@@ -110,7 +115,7 @@ foreach ($faculty as $person) foreach ($semesters as $semester) {
     ];
     $checks++;
 }
-sort($seenFa26);check($seenFa26===[10469,10470,10471,10479,10480,10481],'Labs missing or duplicated across faculty');
+sort($seenFa26);check($seenFa26===$expectedFa26Labs,'Labs missing or duplicated across faculty');
 $current=currentSemester();
 foreach ([[],['semester'=>'invalid'],['semester'=>['FA26']],['semester'=>"FA26' OR 1=1"]] as $q) {
     $page=buildView(['id'=>200027,'name'=>'Faculty 200027','role'=>'Faculty'],'teaching',$q);
@@ -146,6 +151,6 @@ check($before===fingerprints(),'Existing schedules, assignments, or enrollments 
 if (($argv[1] ?? '')==='--browser-fixture') {
     echo json_encode(['faculty'=>$browser,'defaultSemester'=>$current['id']],JSON_THROW_ON_ERROR);exit;
 }
-echo "PASS: $checks faculty/semester combinations; all lecture/lab fields match independent SELECTs; six FA26 labs across five faculty; no duplicates, no account/semester leakage, correct section counts, roster membership, attendance/grading panel scope, malformed-filter fallback and role guards.\n";
+echo "PASS: $checks faculty/semester combinations; all lecture/lab fields match independent SELECTs; every FA26 lab across its faculty; no duplicates, no account/semester leakage, correct section counts, roster membership, attendance/grading panel scope, malformed-filter fallback and role guards.\n";
 foreach ($fa26Labs as $row) echo json_encode(array_intersect_key($row,array_flip(['owner','CRN','Course','Days','Time','Room','Instructor'])),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES).PHP_EOL;
 echo "PASS: scheduling/assignment/enrollment fingerprints unchanged. SELECT-only: no schema/data changes or transactions. Inherited lab instructor is the recorded parent-section faculty; separate lab assignments are not stored.\n";

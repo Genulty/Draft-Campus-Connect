@@ -67,6 +67,6 @@ const assert = require('node:assert/strict');
       await page.close();
     }
     assert.deepEqual(errors, []);
-    console.log(`PASS: ${pages} desktop/mobile pages across all five affected faculty plus a no-lab faculty member; all six FA26 labs rendered with exact meeting fields, Lecture/Lab labels, grouping by parent CRN, semester switches/refresh, responsive table scrolling, and no console errors. Real SELECT-only payloads; HTTP intercepted.`);
+    console.log(`PASS: ${pages} desktop/mobile pages across every faculty member with a lab plus a no-lab faculty member; all FA26 labs rendered with exact meeting fields, Lecture/Lab labels, grouping by parent CRN, semester switches/refresh, responsive table scrolling, and no console errors. Real SELECT-only payloads; HTTP intercepted.`);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -36,7 +36,29 @@ async function run(){
  const p=await c.newPage();
  await p.goto(base+'/#register?semester=SP27');
  const plans=[];
- for(const [crn,credits]of[[10611,3],[10555,3],[10612,3],[10579,4]]){
+ const schedule=require('./fixtures/first-term-schedule.cjs');
+ let picked;
+ try{picked=schedule(sql,{genEd:true});}catch(e){
+  // Rebuilt data only: Writing sections can already be full in December. The Admin opens another ENG110
+  // section through the real Create Section endpoint (all scheduling validation applies), then the student registers.
+  const cand=sql(`SELECT fd.faculty_ID, ts.time_Slot_ID, l.lecture_ID FROM Faculty_Department fd JOIN Faculty f USING (faculty_ID)
+    JOIN (SELECT DISTINCT time_Slot_ID FROM Course_Section WHERE semester_ID='SP27' AND time_Slot_ID<=14) ts JOIN Lecture l
+    WHERE fd.dept_ID='ENG' AND (SELECT COUNT(*) FROM Course_Section x WHERE x.faculty_ID=fd.faculty_ID AND x.semester_ID='SP27')<IF(f.faculty_Type='Full-time',2,1)
+    ORDER BY fd.faculty_ID, ts.time_Slot_ID, l.lecture_ID`).split('\n').map(r=>r.split('\t').map(Number));
+  let made=false;
+  for(const [fid,slot,room] of cand.map(r=>[r[0],r[1],sql(`SELECT lecture_ID FROM Lecture LIMIT 1 OFFSET 0`)&&r[2]])){
+   const roomId=sql(`SELECT lecture_ID FROM Lecture ORDER BY lecture_ID`).split('\n').find(x=>!Number(sql(`SELECT COUNT(*) FROM Course_Section WHERE semester_ID='SP27' AND room_ID='${x}' AND time_Slot_ID=${slot}`)));
+   if(!roomId)continue;
+   const form={semester_ID:'SP27',course_ID:'ENG110',faculty_ID:fid,time_Slot_ID:slot,room_ID:roomId,max_Seats:10};
+   if((await admin.request.post(base+'/api/actions/create-section',{data:{...form,check_only:true}})).status()!==200)continue;
+   await data(await admin.request.post(base+'/api/actions/create-section',{data:form}));made=true;
+   try{picked=schedule(sql,{genEd:true});break;}catch{continue;}
+  }
+  assert.ok(made&&picked,'Admin could not open a conflict-free ENG110 section for the first-term schedule: '+e.message);
+ }
+ const firstTerm=picked.map(([crn,total],i,all)=>[crn,total-(i?all[i-1][1]:0)]);
+ await p.reload();   // shows a section the Admin may have just opened
+ for(const [crn,credits]of firstTerm){
   const table=p.locator('.table-card').filter({has:p.getByRole('heading',{name:'Sections you can add',exact:true})});
   const courseGroup=await revealSection(p,crn);
   const row=table.locator(`tr[data-crn="${crn}"]`);
