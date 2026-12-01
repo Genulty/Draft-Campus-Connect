@@ -42,6 +42,12 @@ fixture_sql campus_connect < db/Project_data.sql
 for migration in 2026-11-11-add-general-education 2026-11-12-add-degree-credit-requirements 2026-11-12-add-diversity-and-proficiency 2026-11-12-add-elective-rules 2026-11-17-degree-audit-rules; do
     fixture_sql campus_connect < "database/migrations/$migration.sql" > "$d/$migration.log"
 done
+# Optional: CAMPUS_ACADEMIC_DATA=rebuilt builds the corrected four-year academic records (db/build-academic-records.php).
+# The default keeps the plain seed, which the regression tests use as their fixed baseline.
+if [[ ${CAMPUS_ACADEMIC_DATA:-} == rebuilt ]]; then
+    CAMPUS_CONFIG="$d/unused.php" DB_HOST=localhost DB_SOCKET="$socket" DB_USER=root DB_PASSWORD= \
+        php db/build-academic-records.php --apply --approved-database > "$d/academic-records.log"
+fi
 DB_PASSWORD=$(php -r 'echo bin2hex(random_bytes(24));')
 fixture_sql <<SQL
 CREATE USER 'section_fixture'@'localhost' IDENTIFIED BY '$DB_PASSWORD';

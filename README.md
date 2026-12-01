@@ -20,14 +20,18 @@ admin user creation and course-section creation, and password reset by an emaile
 Requires PHP 8.1+ (with the `pdo_mysql` extension) and MySQL 8.0+.
 
 ```bash
-# Create the database and load all the data:
-mysql -u root -p < db/Database_schema.sql
-mysql -u root -p campus_connect < db/Project_data.sql
+# Create the database and load all the data (schema, seed, Degree Audit migrations, then the
+# academic-records builder; replaces any existing campus_connect database):
+MYSQL="mysql -u root -p" DB_HOST=localhost DB_USER=root DB_PASSWORD=... bash db/initialize-database.sh --yes
 # Create a MySQL user for the website (once):
 mysql -u root -p -e "CREATE USER 'campus'@'localhost' IDENTIFIED BY 'campus'; GRANT ALL ON campus_connect.* TO 'campus'@'localhost';"
 # Start PHP's built-in web server, then open http://localhost:3000
 php -S localhost:3000 -t public api/index.php
 ```
+
+The builder (`db/build-academic-records.php`) gives undergraduates realistic four-year histories (Fall 2022 onward) and
+sizes the Fall 2026 / Spring 2027 offerings to that demand; see `docs/academic-data-validation.md`. Loading only
+`db/Project_data.sql` gives the older short histories that the regression tests use as their fixed baseline.
 
 Connection settings default to user `campus` / password `campus` on `127.0.0.1`; change them with the environment
 variables `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`.
