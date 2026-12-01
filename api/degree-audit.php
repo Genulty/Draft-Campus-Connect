@@ -7,7 +7,10 @@ require_once __DIR__ . '/degree-audit-electives.php';
 
 require_once __DIR__ . '/academic-standing.php';
 
-function loadDegreeAudit(int $studentId, bool $includeCreditPolicy = true, ?string $previewMajorId = null): ?array
+// $projection (Senior Capstone eligibility only): evaluate the audit as of a future date with extra
+// transcript attempts that are assumed to be completed, and without the enrollments they replace.
+// Nothing is stored; projected completion never becomes earned credit.
+function loadDegreeAudit(int $studentId, bool $includeCreditPolicy = true, ?string $previewMajorId = null, ?array $projection = null): ?array
 {
     $profile = one("SELECT s.student_ID AS id, s.student_Type AS type, s.student_Year AS year,
         u.first_Name, u.middle_Name, u.last_Name, CURDATE() AS as_of,
@@ -49,6 +52,12 @@ function loadDegreeAudit(int $studentId, bool $includeCreditPolicy = true, ?stri
       FROM Enrollment e LEFT JOIN Course_Section cs ON cs.CRN = e.CRN LEFT JOIN Course c ON c.course_ID = cs.course_ID
       LEFT JOIN Semester sem ON sem.semester_ID = cs.semester_ID WHERE e.student_ID = ?
       ORDER BY sem.start_Date, cs.course_ID, cs.CRN", [$studentId]);
+    if ($projection !== null) {
+        $profile['as_of'] = $projection['as_of'];
+        $history = [...$projection['attempts'], ...$history];
+        $projected = array_fill_keys(array_column($projection['attempts'], 'crn'), true);
+        $enrollments = array_values(array_filter($enrollments, static fn ($e) => !isset($projected[$e['crn']])));
+    }
     $genEd = [];
     if ($profile['type'] === 'Undergraduate') {
         try {

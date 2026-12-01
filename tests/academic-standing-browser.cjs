@@ -8,7 +8,7 @@ const sql = query => execFileSync('mysql',['--no-defaults','--protocol=socket','
   {input:query,encoding:'utf8'}).trim();
 const rows = query => sql(query).split('\n').filter(Boolean).map(r=>r.split('\t'));
 assert.equal(sql('SELECT @@skip_networking AND @@server_id=732157'),'1');
-const base='http://127.0.0.1:3013';
+const base=process.env.STANDING_BASE||'http://127.0.0.1:3013';
 const {createHash}=require('node:crypto');
 const referenceRecords = () => createHash('sha256').update(sql(
   'SELECT * FROM Student ORDER BY student_ID;'+
@@ -45,7 +45,7 @@ for(const term of [...new Set(taken.map(c=>c.term))]){
 }
 assert.equal(credits,92);
 assert.deepEqual(Object.values(totals),[16,16,15,15,15,15]);
-const current=['10442','10901','10902','10903'];
+const current=['10442','10901','10903'];
 const allCrns=[...taken.map(c=>c.crn),...current];
 const meetings=rows('SELECT m.CRN,m.semester_ID,m.faculty_ID,m.room_ID,d.day_ID,p.start_Time,p.end_Time '+
   'FROM (SELECT CRN,semester_ID,faculty_ID,room_ID,time_Slot_ID FROM Course_Section UNION ALL '+
@@ -120,11 +120,11 @@ async function run(){
         assert.equal(staff.error,r.error);
       }
       if(id===199088){
-        assert.equal(audit.credits.in_progress,12);
-        assert.equal(stats.find(x=>x.label==='Fall 2026 enrolled credits').value,12);
+        assert.equal(audit.credits.in_progress,9);
+        assert.equal(stats.find(x=>x.label==='Fall 2026 enrolled credits').value,9);
         const earnedStat=a.locator('.stat').filter({hasText:'Earned credits (provisional)'});
         await earnedStat.getByText('92',{exact:true}).waitFor();
-        await a.locator('.stat').filter({hasText:'Fall 2026 enrolled credits'}).getByText('12',{exact:true}).waitFor();
+        await a.locator('.stat').filter({hasText:'Fall 2026 enrolled credits'}).getByText('9',{exact:true}).waitFor();
         assert.equal(audit.credits.future_registered,0);
         assert.equal(audit.degree_requirements.credits_required,120);
         assert.equal(audit.degree_requirements.credits_applied,92);
@@ -138,9 +138,9 @@ async function run(){
         assert.equal(major.id,'CS-BS');
         assert.deepEqual(major.requirements.filter(r=>r.status==='Completed').map(r=>r.code),
           ['CS110','CS115','CS220','CS225','CS330','CS335','CS340','MATH360']);
-        assert.deepEqual(major.requirements.filter(r=>r.status==='In progress').map(r=>r.code),['CS455','CS460','CS470','CS480']);
-        assert.deepEqual(major.requirements.filter(r=>r.status==='Not completed').map(r=>r.code),['CS445','CS450']);
-        for (const [code, status] of [['CS480','In progress'],['CS445','Not completed'],['CS450','Not completed']]) {
+        assert.deepEqual(major.requirements.filter(r=>r.status==='In progress').map(r=>r.code),['CS455','CS460','CS470']);
+        assert.deepEqual(major.requirements.filter(r=>r.status==='Not completed').map(r=>r.code),['CS445','CS450','CS480']);
+        for (const [code, status] of [['CS480','Not completed'],['CS445','Not completed'],['CS450','Not completed']]) {
           const section = p.locator('section.audit-section').filter({has:p.getByRole('heading',{name:'Major Requirements',exact:true})});
           const row = section.getByRole('row').filter({has:p.getByRole('cell',{name:code,exact:true})});
           await row.getByRole('cell',{name:status,exact:true}).waitFor();
@@ -161,7 +161,7 @@ async function run(){
     }
     const teacher=await login(200003,'Faculty');
     const teaching=await view(teacher,'teaching?semester=FA26');
-    const roster=teaching.blocks.find(b=>b.title==='Roster: CS480 (CRN 10902)');
+    const roster=teaching.blocks.find(b=>b.title==='Roster: CS470 (CRN 10903)');
     const senior=roster.rows.find(r=>r[roster.columns.indexOf('Student ID')]===199088);
     const reference=roster.rows.find(r=>r[roster.columns.indexOf('Student ID')]===100001);
     assert.equal(senior[roster.columns.indexOf('Year')],'Senior');
@@ -178,7 +178,7 @@ async function run(){
     }
     const page=await teacher.newPage();
     await page.goto(base+'/#teaching?semester=FA26');
-    const rosterCard=page.locator('.table-card').filter({has:page.getByRole('heading',{name:'Roster: CS480 (CRN 10902)',exact:true})});
+    const rosterCard=page.locator('.table-card').filter({has:page.getByRole('heading',{name:'Roster: CS470 (CRN 10903)',exact:true})});
     await rosterCard.getByRole('row').filter({has:page.getByRole('cell',{name:'199088',exact:true})}).getByText('Senior',{exact:true}).waitFor();
     await rosterCard.getByRole('row').filter({has:page.getByRole('cell',{name:'100001',exact:true})}).getByText('Junior',{exact:true}).waitFor();
     await page.reload();

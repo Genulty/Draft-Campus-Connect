@@ -17,7 +17,9 @@ $password = getenv('DEMO_PASSWORD');
 if (!$password) throw new RuntimeException('Set DEMO_PASSWORD for the local synthetic login.');
 
 const SENIOR_DEMO_ID = 199088;
-const CURRENT_CRNS = [10442, 10901, 10903, 10902];
+// No CS480 Senior Capstone: with 92 earned credits Fall 2026 is not Riley's final semester
+// (api/capstone-eligibility.php), so the validator refuses it.
+const CURRENT_CRNS = [10442, 10901, 10903];
 
 transaction(function () use ($password) {
     if (one('SELECT 1 FROM User WHERE user_ID=?', [SENIOR_DEMO_ID])) fail('The synthetic senior already exists. Reset the demo to reapply.');
@@ -45,4 +47,4 @@ transaction(function () use ($password) {
         run('INSERT INTO Enrollment (student_ID,CRN,grade) VALUES (?,?,NULL)', [SENIOR_DEMO_ID, $crn]);
     }
 });
-echo "Created synthetic senior 199088 with 92 earned and 12 in-progress credits.\n";
+echo "Created synthetic senior 199088 with 92 earned and 9 in-progress credits.\n";
