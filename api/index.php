@@ -104,6 +104,10 @@ switch (true) {
     case $method === 'POST' && $path === '/api/reset/complete':
         respond(200, finishReset($body));
 
+    // A student locked out of their campus inbox submits a personal email for admin approval.
+    case $method === 'POST' && $path === '/api/reset/recovery-email':
+        respond(200, requestRecoveryEmail($body));
+
     // Local-demo mail requires an authenticated owner; ID/DOB never authorize access.
     case $method === 'POST' && $path === '/api/demo-mail':
         respond(200, demoMail($body));
@@ -134,7 +138,7 @@ switch (true) {
             'record-attendance' => ['Faculty'], 'record-grade' => ['Faculty'],
             'upsert-department' => ['Admin'], 'reassign-faculty' => ['Admin'], 'update-section-time-slot' => ['Admin'],
             'cancel-section' => ['Admin'], 'register-student' => ['Admin'], 'place-hold' => ['Admin'],
-            'remove-hold' => ['Admin'], 'update-user-info' => ['Admin'],
+            'remove-hold' => ['Admin'], 'update-user-info' => ['Admin'], 'review-recovery-email' => ['Admin'],
             'update-course' => ['Admin'], 'save-prerequisite' => ['Admin'], 'remove-prerequisite' => ['Admin'],
             'save-program' => ['Admin'], 'save-program-course' => ['Admin'], 'remove-program-course' => ['Admin'],
             'save-faculty-departments' => ['Admin'], 'save-building' => ['Admin'], 'save-room' => ['Admin'],
@@ -174,6 +178,7 @@ switch (true) {
             'place-hold' => placeHold((int) $user['id'], $body),
             'remove-hold' => removeHold((int) $user['id'], $body),
             'update-user-info' => updateUserInfo((int) $user['id'], $body),
+            'review-recovery-email' => reviewRecoveryEmail((int) $user['id'], $body),
             'update-course' => updateCourse((int) $user['id'], $body),
             'save-prerequisite' => savePrerequisite((int) $user['id'], $body),
             'remove-prerequisite' => removePrerequisite((int) $user['id'], $body),
