@@ -104,6 +104,14 @@ The rule is unchanged: Senior standing, prerequisites met, every remaining requi
 **Fall 2026 CS480 (CRN 10902, Carlos Miller, 200003): 6 students**, every one checked through `checkAdd()` and the projected Degree Audit:
 100013, 100019, 100031, 100067, 100145, 100175. They are the eighth-semester CS cohort that entered in Fall 2022. Each registered the Capstone with a final 12–13 credit load that completes the program, and none has a later registration. Invalid Capstone registrations: 0.
 
+## Presentation faculty 200001 (`db/assign-presentation-faculty.php`)
+
+Faculty 200001 (Pavel Clarke, Computer Science, specialty Databases) is a primary test and presentation account. The builder left him without Fall 2026 or Spring 2027 sections, so a targeted step after the builder (run by `db/initialize-database.sh` and the rebuilt fixtures) changes only the instructor of two existing sections:
+- **Fall 2026:** CS335 Database Systems, CRN 10438 (was 200008, who keeps CS220). It is the only Database course offered in either term.
+- **Spring 2027:** CS350 Web Development, CRN 10552 (was 200003, who keeps CS110). No Database course is offered in Spring 2027.
+
+It uses the Admin Reassign Faculty checks: department membership, the full-time limit of 2 sections a term, and meeting conflicts including labs. It never leaves the previous instructor without a section, and it is idempotent. Enrollments, grades, attendance, rooms and times are unchanged (fingerprints identical before and after). The report still shows 0 teaching-load, faculty and room conflicts.
+
 ## Representative accounts (consolidated site, port 3086)
 
 | Standing | Student | Notes |

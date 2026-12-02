@@ -5,6 +5,7 @@
 #   3. Degree Audit migrations            General Education, credit targets, Diversity/Proficiency, electives, rules
 #   4. db/build-academic-records.php      four-year undergraduate histories, Fall 2026 / Spring 2027 offerings
 #                                         and registrations (deterministic; see docs/academic-data-validation.md)
+#   5. db/assign-presentation-faculty.php Fall 2026 / Spring 2027 sections for presentation faculty 200001
 #
 # It REPLACES the campus_connect database. Use it only for a new local or test database.
 #   MYSQL="mysql -u root -p" DB_HOST=localhost DB_SOCKET=/tmp/mysql.sock DB_USER=root DB_PASSWORD=... bash db/initialize-database.sh --yes
@@ -23,4 +24,5 @@ for migration in 2026-11-11-add-general-education 2026-11-12-add-degree-credit-r
     $mysql_cmd campus_connect < "database/migrations/$migration.sql" > /dev/null
 done
 php db/build-academic-records.php --apply --approved-database
+php db/assign-presentation-faculty.php --apply --approved-database
 printf 'campus_connect is ready. Validate with: DB_SOCKET=... php tests/academic-data-report.php\n'

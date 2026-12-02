@@ -47,6 +47,8 @@ done
 if [[ ${CAMPUS_ACADEMIC_DATA:-} == rebuilt ]]; then
     CAMPUS_CONFIG="$d/unused.php" DB_HOST=localhost DB_SOCKET="$socket" DB_USER=root DB_PASSWORD= \
         php db/build-academic-records.php --apply --approved-database > "$d/academic-records.log"
+    CAMPUS_CONFIG="$d/unused.php" DB_HOST=localhost DB_SOCKET="$socket" DB_USER=root DB_PASSWORD= \
+        php db/assign-presentation-faculty.php --apply --approved-database >> "$d/academic-records.log"
 fi
 DB_PASSWORD=$(php -r 'echo bin2hex(random_bytes(24));')
 fixture_sql <<SQL
