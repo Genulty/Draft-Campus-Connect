@@ -19,9 +19,6 @@ const irPresentationLabels = {
   'Distinct semester registrants': 'Registered Students', 'Course registrations': 'Course Registrations',
   'Low-enrollment sections (<5)': 'Sections with Fewer Than 5 Registrations',
   'Average registrations / section': 'Average Registrations per Section',
-  'Manage internal report definition': 'Manage Report Details',
-  'Internal publication': 'Report Availability', 'Report audit trail': 'Report Activity',
-  'Recorded at (database clock)': 'Recorded At (Scenario Time)',
 };
 function irLabel(label) { return irPresentationLabels[label] || label; }
 // Only Stat Department links are grouped; the other portals keep their original navigation.
@@ -71,15 +68,13 @@ function irMethodologyNote(block) {
     'Official retention and graduation unavailable':'Official retention and graduation reporting requires approved cohorts, census dates and verified degree awards.',
     'Excess demand unavailable':'Full sections do not establish unmet demand. Waitlist and reliable registration-attempt records are unavailable.',
   };
-  if (block.endpoint === 'stat-save-report') return 'Report managers may edit report details and availability. Calculation methods and academic records cannot be edited here. Report publication does not approve academic policy.';
   if (block.type === 'ir-export') return 'CSV downloads contain the same permitted aggregate values and definitions as the report.';
   return notes[block.title] || block.note || (block.type==='ir-note' ? block.message : '');
 }
 function irPresentBlock(block) {
   if (block.type === 'message' && block.heading === 'Password recovery delivery unavailable') return {...block, message:'Password recovery delivery is unavailable. Contact your administrator.'};
   if (block.type !== 'form') return block;
-  return {...block, title:irLabel(block.title), note:block.endpoint==='stat-save-report'?irMethodologyNote(block):block.note, submit:block.endpoint==='stat-save-report'?'Save Report Details':block.submit,
-    fields:block.fields?.map(f=>({...f,label:irLabel(f.label),options:f.name==='publication_state'?f.options.map(([v,t])=>[v,v==='Published'?'Available to analysts':t]):f.options}))};
+  return {...block, title:irLabel(block.title), fields:block.fields?.map(f=>({...f,label:irLabel(f.label)}))};
 }
 
 // Presentation only: consume released API values; do not recalculate eligibility or disclosure masks.
@@ -129,10 +124,7 @@ function irTable(block, viewId, title = block.title) {
   const historical = block.title.startsWith('Grades by department');
   if (historical && title === block.title) title = 'Historical Grades by Department — All Semesters';
   title = irLabel(title);
-  const rows = block.title === 'Report audit trail' ? block.rows.map(row => [
-    ({enrollment:'Student Enrollment',courses:'Course Analytics',outcomes:'Academic Outcomes',progression:'Progression & Retention',faculty:'Faculty & Departments'})[row[0]] || row[0],
-    ({Generate:'Viewed',Export:'Exported',DefinitionUpdate:'Updated details',Publish:'Published'})[row[1]] || row[1], ...row.slice(2)]) : block.rows;
-  const table = renderBlock({ ...block, rows, title, columns:block.columns.map(irLabel), note: '' }, viewId);
+  const table = renderBlock({ ...block, title, columns:block.columns.map(irLabel), note: '' }, viewId);
   if (historical) table.querySelector('.table-head')?.after(el('p', 'muted small note', 'All semesters and departments · historical attempts, not cumulative student GPA.'));
   if (viewId === 'student-enrollment' && title === 'Program Memberships') table.querySelector('.table-head')?.after(el('p', 'muted small note', 'Current students associated with each degree program, regardless of semester registration.'));
   table.classList.add('ir-report-table'); table.dataset.sourceTitle = block.title;
@@ -209,7 +201,7 @@ function irExportAction(block) {
   const description = el('div'); description.append(el('strong', null, 'Export report'), el('p', 'muted small', 'Download aggregate results and reporting definitions.'));
   card.append(description);
   if (block.enabled) { const link = el('a', 'row-action', 'Download aggregate CSV'); link.href = block.href; card.append(link); }
-  else card.append(el('p', 'small', 'CSV unavailable until internal publication and disclosure configuration.'));
+  else card.append(el('p', 'small', 'CSV unavailable until the disclosure policy is configured.'));
   return card;
 }
 // Consume the existing server-provided filter choices and authorized export URL.
@@ -239,7 +231,7 @@ function irReportSelection(page, blocks) {
   } else {
     const download = el('button', 'row-action ir-report-download', 'Download Report (CSV)');
     download.type = 'button'; download.disabled = true; selection.append(download);
-    const reason = page.report_definition?.publication !== 'Published' ? 'This report is not published for download.' : 'Download unavailable. Reporting permissions and privacy configuration are required.';
+    const reason = 'Download unavailable until the disclosure policy is configured.';
     const note = el('p', 'muted small', reason); note.setAttribute('role', 'status'); selection.append(note);
   }
   return selection;
@@ -310,15 +302,6 @@ function irDefinitions(page, viewId, blocks) {
     item.append(el('h3', null, irLabel(block.title) || 'Report information'), el('p', null, note)); notes.push(item);
   }
   if (notes.length) body.append(irDetails('About this report — ' + irPageTitle(viewId,page.title), notes));
-  if (viewId === 'ir-reports') {
-    const management = blocks.find(block => block.endpoint === 'stat-save-report');
-    if (management) {
-      const nodes = [renderBlock(irPresentBlock(management), viewId)];
-      const trail = blocks.find(block => block.title === 'Report audit trail');
-      if (trail) nodes.push(irDetails('Recent report activity', [irTable(trail, viewId)]));
-      body.append(irDetails('Report management', nodes));
-    }
-  }
   return reference;
 }
 function irDefinitionsLink(reference) {
@@ -350,7 +333,7 @@ function renderStatPage(page, viewId) {
     if (!synthetic) context.append(el('span', 'ir-badge is-provisional', page.disclosure_policy?.configured === false ? 'Privacy policy unavailable' : proposed ? 'Proposed privacy policy' : 'Disclosure controls enabled'));
 
     const help = irDefinitionsLink(definitions);
-    context.append(help); if (page.report_definition && viewId !== 'ir-reports') context.append(el('span', 'ir-badge', page.report_definition.publication === 'Published' ? 'Available to analysts' : 'Draft report')); output.push(context);
+    context.append(help); output.push(context);
   }
   if (['catalog', 'prereq-search'].includes(viewId)) output.push(irCatalogNavigation(viewId));
   output.push(...blocks.filter(b => b.type === 'filters').map(block => {
@@ -406,7 +389,7 @@ function renderStatPage(page, viewId) {
     const sectionTable = tables.find(b => b.columns.includes('CRN')); if (sectionTable) { if (!sectionTable.rows.length) output.push(scoped('No sections match these filters. Clear the department/course filters or choose another semester.')); output.push(render(sectionTable)); }
     output.push(scoped('Registrations measure occupied seats, not unmet demand.'));
     if (charts[0]) output.push(render(charts[0]));
-    const rest = tables.filter(b => b !== sectionTable && b.title !== 'Report audit trail');
+    const rest = tables.filter(b => b !== sectionTable);
     if (rest.length) output.push(irDetails('Department detail', rest.map(render)));
   } else if (viewId === 'academic-outcomes') {
     output.push(scoped('Results reflect posted course grades for the selected semester, not cumulative student GPA.'));
@@ -463,7 +446,7 @@ function renderStatPage(page, viewId) {
     output.push(...tables.filter(b => b !== primary).map(b => irDetails(b.title, [render(b)])));
     output.push(...blocks.filter(b => !['table', 'filters'].includes(b.type)).map(render));
   } else {
-    output.push(...blocks.filter(b => !['filters', 'ir-note', 'ir-export'].includes(b.type) && b.title !== 'Report audit trail').map(b => viewId === 'account' && b.type === 'stats' ? irMetricList(b.items) : render(b)));
+    output.push(...blocks.filter(b => !['filters', 'ir-note', 'ir-export'].includes(b.type)).map(b => viewId === 'account' && b.type === 'stats' ? irMetricList(b.items) : render(b)));
     if (viewId === 'inbox' && !blocks.some(b => b.type === 'mail' && b.messages?.length)) output.at(-1)?.classList.add('ir-empty');
   }
   if (!analytics) output.push(irDefinitionsLink(definitions));
