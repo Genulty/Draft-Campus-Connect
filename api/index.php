@@ -127,7 +127,6 @@ switch (true) {
             'add-section' => ['Student'], 'drop-section' => ['Student'],
             'add-major' => ['Student'], 'change-major' => ['Student'], 'drop-major' => ['Student'],
             'add-minor' => ['Student'], 'change-minor' => ['Student'], 'drop-minor' => ['Student'],
-            'stat-save-report' => ['StatDept'],
             'update-address' => $everyone, 'request-password-change' => $everyone,
             'verify-password-code' => $everyone, 'complete-password-change' => $everyone,
             'create-course' => ['Admin'], 'create-section' => ['Admin'], 'create-user' => ['Admin'], 'send-password-reset' => ['Admin'],
@@ -142,7 +141,6 @@ switch (true) {
             respond(403, ['error' => 'Your security level is Read-Only: you can view records but not change them.']);
         }
         respond(200, match ($m[1]) {
-            'stat-save-report' => statSaveReport($user, $body),
             'add-section' => addSection($user['id'], registrationCrn($body['CRN'] ?? null)),
             'drop-section' => dropSection($user['id'], registrationCrn($body['CRN'] ?? null)),
             'add-major' => addMajor($user['id'], $body),

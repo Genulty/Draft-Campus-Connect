@@ -19,5 +19,5 @@ $db->beginTransaction();try{
  }
  $db->exec("INSERT INTO Stat_Analytics_Policy VALUES(1,5,TRUE,'Synthetic local reporting policy: proposed minimum cell size 5; not a universal FERPA number or approved production rule.') ON DUPLICATE KEY UPDATE minimum_Cell_Size=VALUES(minimum_Cell_Size),is_Proposed=TRUE,policy_Note=VALUES(policy_Note)");
  foreach(['enrollment'=>'Student Enrollment','courses'=>'Course Analytics','outcomes'=>'Academic Outcomes','progression'=>'Progression & Retention','faculty'=>'Faculty & Departments']as$key=>$title)$db->prepare("INSERT IGNORE INTO Stat_Report_Definition(report_Key,report_Title,description,publication_State,updated_By) VALUES(?,?,?,'Published',400091)")->execute([$key,$title,'Local synthetic demonstration template. Internal publication only; academic and institutional release approval are separate.']);
- $db->commit();echo "Local proposed policy and synthetic Manager 400091 / Analyst 400092 ready. Legacy 400001/400002 unchanged; no academic table changes.\n";
+ $db->commit();echo "Local proposed policy and Stat Department test accounts 400091 and 400092 ready (identical access). Legacy 400001/400002 unchanged; no academic table changes.\n";
 }catch(Throwable$e){$db->rollBack();throw$e;}
