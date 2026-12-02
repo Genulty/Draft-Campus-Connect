@@ -1674,18 +1674,36 @@ function viewInbox(array $u, array $q): array
 }
 
 // Admin: send a user a password-reset email (A-R6). The admin never sees or sets the new password.
+// A direct, no-email alternative to the code-based reset below: the admin types a new password
+// themselves and it applies right away. Shown regardless of whether campus-mail/real email
+// delivery is configured or working, since that's exactly the situation it's meant to cover.
+function directSetPasswordForm(bool $canUpdate): array
+{
+    return ['type' => 'form', 'title' => 'Set a temporary password', 'endpoint' => 'admin-set-password', 'disabled' => !$canUpdate,
+        'submit' => 'Set password', 'note' => $canUpdate
+            ? 'Applies immediately -- no email or code involved. Give the password to the student directly, and have them change it after signing in.'
+            : READ_ONLY_NOTICE,
+        'fields' => [
+            ['name' => 'login', 'label' => 'User email or ID', 'value' => '', 'placeholder' => 'student@campus.edu or 100001'],
+            ['name' => 'password', 'label' => 'New password', 'type' => 'password', 'value' => ''],
+            ['name' => 'confirm', 'label' => 'Confirm password', 'type' => 'password', 'value' => ''],
+        ]];
+}
+
 function viewResetPassword(array $u, array $q): array
 {
-    if (!adminCanUpdate((int) $u['id'])) {
-        return ['title' => 'Reset a password', 'subtitle' => READ_ONLY_NOTICE, 'blocks' => [recentResetsTable()]];
+    $canUpdate = adminCanUpdate((int) $u['id']);
+    if (!$canUpdate) {
+        return ['title' => 'Reset a password', 'subtitle' => READ_ONLY_NOTICE, 'blocks' => [directSetPasswordForm(false), recentResetsTable()]];
     }
     if (!function_exists('demoRecoveryEnabled') || !demoRecoveryEnabled()) {
-        return ['title' => 'Reset a password', 'blocks' => passwordChangeBlocks((int) $u['id'])];
+        return ['title' => 'Reset a password', 'blocks' => array_merge([directSetPasswordForm(true)], passwordChangeBlocks((int) $u['id']))];
     }
     $level = one('SELECT security_Level FROM Admin WHERE admin_ID = ?', [$u['id']])['security_Level'];
     return ['title' => 'Reset a password', 'subtitle' => $level === 'Read-Write'
             ? 'Local development only: a code and link appear in the owner’s authenticated Inbox; no real email is sent.'
             : 'You are a Read-Only admin, so sending a reset will be refused.', 'blocks' => [
+        directSetPasswordForm(true),
         ['type' => 'form', 'title' => 'Send a password reset', 'endpoint' => 'send-password-reset', 'submit' => 'Create local demo reset', 'fields' => [
             ['name' => 'login', 'label' => 'User email or ID', 'value' => '', 'placeholder' => 'student@campus.edu or 100001'],
         ], 'note' => 'The code and link work for 15 minutes. The reset is recorded in the audit log.'],
