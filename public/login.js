@@ -819,7 +819,7 @@ function renderIRBlock(block) {
   if (block.type === 'ir-export') {
     card.append(el('p','muted',block.note));
     if(block.enabled){const a=el('a','row-action','Download aggregate CSV');a.href=block.href;card.append(a);}
-    else card.append(el('p',null,'CSV unavailable until internal publication and disclosure configuration.'));
+    else card.append(el('p',null,'CSV unavailable until the disclosure policy is configured.'));
     return card;
   }
   card.append(el('h3',null,block.title));

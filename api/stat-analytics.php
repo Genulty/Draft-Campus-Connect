@@ -11,15 +11,18 @@ const STAT_REPORTS = [
  'progression'=>['Progression & Retention','Current earned-credit standing and observed registration continuation, not official retention.'],
  'faculty'=>['Faculty & Departments','Current faculty classifications and recorded departmental affiliations.'],
 ];
-function statAccess(array $user, bool $manager=false): string {
+// The SRS defines one Stat-Dept Member actor, read-only outside their own account settings, so every Stat
+// Department member has the same pages, reports, filters, comparisons and exports, and no Stat route writes
+// report or academic data. Stored access_Level values are left as they are; unknown values still fail closed.
+const STAT_MEMBER_LEVELS = ['Aggregate','Aggregate Analyst','Institutional Research Manager'];
+function statAccess(array $user): string {
  if (($user['role']??'')!=='StatDept') throw new StatAccessError('Only authorized Stat Department members may use analytics.');
  $row=one('SELECT access_Level FROM Stat_Dept_Member WHERE stat_dept_ID=?',[(int)$user['id']]);
- $mode=match($row['access_Level']??''){'Aggregate','Aggregate Analyst'=>'Aggregate Analyst','Institutional Research Manager'=>'Institutional Research Manager',default=>null};
- if (!$mode || ($manager && $mode!=='Institutional Research Manager')) throw new StatAccessError('Institutional Research Manager access is required for report management.');
- return $mode;
+ if (!in_array($row['access_Level']??null,STAT_MEMBER_LEVELS,true)) throw new StatAccessError('Only authorized Stat Department members may use analytics.');
+ return 'Stat Department';
 }
 // A server whose own config file marks its database as fictional demonstration data shows every
-// calculated statistic in full: no small-group suppression and no publication step for reports.
+// calculated statistic in full: no small-group suppression.
 // Off by default, so any other deployment keeps the disclosure policy below. Logins and roles are unchanged.
 function statFictionalDemo():bool {return (config()['fictional_demo_data']??false)===true;}
 function statPolicy():array {
@@ -185,14 +188,12 @@ function statLog(array $u,string $key,string $action,array $p,int $rows):void {
  try{run('INSERT INTO Stat_Report_Log(stat_dept_ID,report_Key,action,filters_JSON,displayed_Rows,suppression_Threshold) VALUES(?,?,?,?,?,?)',[(int)$u['id'],$key,$action,json_encode(array_intersect_key($p,array_flip(['semester','dept','course']))),$rows,statPolicy()['k']]);}
  catch(PDOException $e){if($e->getCode()!=='42S02')throw$e;}
 }
+// Report titles and descriptions are the fixed templates above; Stat members cannot edit them (read-only per
+// the SRS), so stored Stat_Report_Definition rows no longer affect reports.
 function statDefinition(string $key):array {
  if(!isset(STAT_REPORTS[$key]))fail('Choose an authorized report template.');
- try{$r=one('SELECT * FROM Stat_Report_Definition WHERE report_Key=?',[$key]);}catch(PDOException $e){if($e->getCode()!=='42S02')throw$e;$r=null;}
- return$r??['report_Key'=>$key,'report_Title'=>STAT_REPORTS[$key][0],'description'=>STAT_REPORTS[$key][1],'publication_State'=>statFictionalDemo()?'Published':'Draft','revision'=>0];
+ return ['report_Key'=>$key,'report_Title'=>STAT_REPORTS[$key][0],'description'=>STAT_REPORTS[$key][1]];
 }
-// Whether analysts may generate and export a report. The class site (fictional data) has no publication
-// step, so a stored Draft does not block it there; the stored state is unchanged for the Manager's form.
-function statReportReleased(array $definition):bool {return $definition['publication_State']==='Published'||statFictionalDemo();}
 function statGenerate(string $key,array $p,array $policy):array{return match($key){'enrollment'=>statStudentBlocks($p,$policy),'courses'=>statCourseBlocks($p,$policy),'outcomes'=>statOutcomeBlocks($p,$policy),'progression'=>statProgressionBlocks($p,$policy),'faculty'=>statFacultyBlocks($p),default=>throw new RuleError('Unknown report template.')};}
 function statReportingDates():array {
  $socket=getenv('DB_SOCKET')?:'';
@@ -215,30 +216,16 @@ function viewIRFaculty(array $u,array $q):array{return statPage($u,$q,'faculty')
 function viewIRReference(array $u,array $q):array {statAccess($u);return['title'=>'Academic Reference','subtitle'=>'Existing catalog and academic-reference tools; no record changes.','blocks'=>[['type'=>'ir-links','links'=>[['id'=>'catalog','label'=>'Course Catalog'],['id'=>'programs','label'=>'Majors & Minors'],['id'=>'prereq-search','label'=>'Prerequisite Search']]]]];}
 function viewIRReports(array $u,array $q):array {
  $mode=statAccess($u);$key=$q['report']??'courses';if(!is_string($key)||!isset(STAT_REPORTS[$key]))fail('Choose an authorized report.');
- $p=statParams($q,in_array($key,['courses','outcomes'],true),$key==='courses');$policy=statPolicy();$definition=statDefinition($key);$manager=$mode==='Institutional Research Manager';
+ $p=statParams($q,in_array($key,['courses','outcomes'],true),$key==='courses');$policy=statPolicy();$definition=statDefinition($key);
  $filter=statFilters($p,in_array($key,['courses','outcomes'],true),$key==='courses');array_unshift($filter['filters'],['name'=>'report','label'=>'Report','value'=>$key,'options'=>array_map(fn($k)=>[$k,statDefinition($k)['report_Title']],array_keys(STAT_REPORTS))]);
  $filter['clearParams']['report']=$key;
- $blocks=[$filter,statMessage($definition['report_Title'],$definition['description'].' Publication: '.$definition['publication_State'].'. '.$policy['note'])];
- if(statReportReleased($definition)||$manager){$content=statGenerate($key,$p,$policy);$blocks=[...$blocks,...$content];statLog($u,$key,'Generate',$p,array_sum(array_map(fn($b)=>count($b['rows']??[]),$content)));$blocks[]=['type'=>'ir-export','enabled'=>statReportReleased($definition)&&$policy['configured'],'href'=>'/api/stat/export?'.http_build_query(['report'=>$key,'semester'=>$p['semester'],'dept'=>$p['dept'],'course'=>$p['course']]),'note'=>($policy['synthetic_verified']??false)?'Synthetic aggregate CSV. Publication is internal to authorized Stat Department accounts.':'CSV contains displayed aggregate summaries, tables, definitions and disclosure-protected values. Publication is internal to authorized Stat Department accounts.'];}
- else$blocks[]=statMessage('Report not published','An Institutional Research Manager must approve internal report publication before analyst generation/export. Analytics pages remain accessible.');
- if($manager){$blocks[]=['type'=>'form','title'=>'Manage internal report definition','endpoint'=>'stat-save-report','submit'=>'Save report definition','fields'=>[['name'=>'report_key','type'=>'hidden','value'=>$key],['name'=>'revision','type'=>'hidden','value'=>$definition['revision']],['name'=>'report_title','label'=>'Report title','value'=>$definition['report_Title']],['name'=>'description','label'=>'Description','value'=>$definition['description']],['name'=>'publication_state','label'=>'Internal publication','value'=>$definition['publication_State'],'options'=>[['Draft','Draft'],['Published','Published internally']]]],'note'=>'Fixed calculation template; no SQL, student exports, policy changes or academic writes. Publication does not approve academic rules or authorize a public release.'];
- try{$blocks[]=table('Report audit trail','SELECT report_Key AS Report,action AS Action,displayed_Rows AS `Displayed rows`,created_At AS `Recorded at (database clock)` FROM Stat_Report_Log ORDER BY log_ID DESC LIMIT 20');}catch(PDOException$e){if($e->getCode()!=='42S02')throw$e;}}
- return['title'=>'Reports','subtitle'=>$mode.' · Aggregate reporting','report_definition'=>['title'=>$definition['report_Title'],'publication'=>$definition['publication_State']],'reporting_dates'=>statReportingDates(),'disclosure_policy'=>['proposed'=>$policy['proposed'],'configured'=>$policy['configured'],'synthetic_verified'=>$policy['synthetic_verified']??false,'mode'=>$policy['mode']??'suppressed'],'blocks'=>$blocks];
-}
-function statSaveReport(array $u,array $b):array {
- statAccess($u,true);if(array_diff(array_keys($b),['report_key','revision','report_title','description','publication_state']))fail('Report definitions accept metadata only, never SQL or data-source instructions.');
- foreach(['report_key','report_title','description','publication_state']as$k)if(!isset($b[$k])||!is_string($b[$k]))fail('Complete the report definition.');
- $key=$b['report_key'];if(!isset(STAT_REPORTS[$key])||!in_array($b['publication_state'],['Draft','Published'],true)||trim($b['report_title'])===''||strlen($b['report_title'])>100||strlen($b['description'])>500)fail('Choose a valid report template, title and publication state.');
- $version=filter_var($b['revision']??null,FILTER_VALIDATE_INT);if($version===false||$version<0)fail('Reload this report before saving.');
- if(!statPolicy()['configured'])fail('Configure an institutional disclosure policy before publishing reports.');
- statCloseSyntheticSnapshot();
- $db=db();$db->beginTransaction();try{$existing=one('SELECT revision FROM Stat_Report_Definition WHERE report_Key=? FOR UPDATE',[$key]);if((int)($existing['revision']??0)!==$version)fail('This definition changed. Reload before saving.');
- run('INSERT INTO Stat_Report_Definition(report_Key,report_Title,description,publication_State,revision,updated_By) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE report_Title=VALUES(report_Title),description=VALUES(description),publication_State=VALUES(publication_State),revision=VALUES(revision),updated_By=VALUES(updated_By)',[$key,trim($b['report_title']),trim($b['description']),$b['publication_state'],$version+1,(int)$u['id']]);statLog($u,$key,$b['publication_state']==='Published'?'Publish':'DefinitionUpdate',[],0);$db->commit();}catch(Throwable$e){if($db->inTransaction())$db->rollBack();throw$e;}
- return['message'=>'Report definition saved. Only internal reporting metadata changed.'];
+ $blocks=[$filter,statMessage($definition['report_Title'],$definition['description'].' '.$policy['note'])];
+ $content=statGenerate($key,$p,$policy);$blocks=[...$blocks,...$content];statLog($u,$key,'Generate',$p,array_sum(array_map(fn($b)=>count($b['rows']??[]),$content)));$blocks[]=['type'=>'ir-export','enabled'=>$policy['configured'],'href'=>'/api/stat/export?'.http_build_query(['report'=>$key,'semester'=>$p['semester'],'dept'=>$p['dept'],'course'=>$p['course']]),'note'=>($policy['synthetic_verified']??false)?'Synthetic aggregate CSV. Available to authorized Stat Department accounts.':'CSV contains displayed aggregate summaries, tables, definitions and disclosure-protected values. Available to authorized Stat Department accounts.'];
+ return['title'=>'Reports','subtitle'=>$mode.' · Aggregate reporting','report_definition'=>['title'=>$definition['report_Title']],'reporting_dates'=>statReportingDates(),'disclosure_policy'=>['proposed'=>$policy['proposed'],'configured'=>$policy['configured'],'synthetic_verified'=>$policy['synthetic_verified']??false,'mode'=>$policy['mode']??'suppressed'],'blocks'=>$blocks];
 }
 function statCsvCell(mixed $value):string {$s=(string)($value??'');return preg_match('/^[\x00-\x20]*[=+\-@]/',$s)||preg_match('/^[\t\r\n]/',$s)?"'".$s:$s;}
 function statExport(array $u,array $q):never {
- statAccess($u);$key=$q['report']??'';if(!is_string($key)||!isset(STAT_REPORTS[$key]))fail('Choose an authorized report.');$definition=statDefinition($key);if(!statReportReleased($definition))throw new StatAccessError('Only internally published reports may be exported.');
+ statAccess($u);$key=$q['report']??'';if(!is_string($key)||!isset(STAT_REPORTS[$key]))fail('Choose an authorized report.');$definition=statDefinition($key);
  $policy=statPolicy();if(!$policy['configured'])fail('Disclosure policy is unavailable.');$p=statParams($q,in_array($key,['courses','outcomes'],true),$key==='courses');$blocks=statGenerate($key,$p,$policy);$tables=array_filter($blocks,fn($b)=>$b['type']==='table');statLog($u,$key,'Export',$p,array_sum(array_map(fn($b)=>count($b['rows']),$tables)));
  header('Content-Type: text/csv; charset=utf-8');header('Cache-Control: no-store');header('X-Content-Type-Options: nosniff');header('Content-Disposition: attachment; filename="stat-'.$key.'-'.preg_replace('/[^A-Za-z0-9_-]/','_',$p['semester']).'.csv"');$f=fopen('php://output','w');
  $write=static fn(array $r)=>fputcsv($f,array_map('statCsvCell',$r),',','"','');$write(['Report',$definition['report_Title']]);$write(['Definition',$definition['description']]);$write(['Semester',$p['semester'],'Department',$p['dept']?:'All','Policy',$policy['note']]);

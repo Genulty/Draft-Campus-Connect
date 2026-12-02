@@ -91,7 +91,7 @@ function parseCSV(text) {
       const download=await analyst.request.get('/api/stat/export?'+qs);eq(download.status(),200);
       eq(download.headers()['content-type'].includes('text/csv'),true);
       const csv=parseCSV(await download.text());
-      for(const table of data.blocks.filter(b=>b.type==='table')){
+      for(const table of data.blocks.filter(b=>b.type==='table'&&b.title!=='Report audit trail')){ // the activity log is report management, not CSV content
         const titleIndex=csv.findIndex(row=>row.length===1&&row[0]===table.title);eq(titleIndex>=0,true,table.title);
         eq(csv[titleIndex+2],table.columns);
         eq(csv.slice(titleIndex+3,titleIndex+3+table.rows.length),table.rows.map(row=>row.map(v=>String(v??''))));
@@ -114,23 +114,15 @@ function parseCSV(text) {
     await page.getByLabel('Report Type',{exact:true}).selectOption('outcomes');await settle();eq(await page.locator('select[name=course]').count(),0);
     await page.getByLabel('Report Type',{exact:true}).selectOption('faculty');await settle();eq(await page.locator('select[name=dept]').count(),0);
     const help=page.getByRole('button',{name:'Reporting definitions',exact:true});await help.click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');eq(await help.evaluate(e=>e===document.activeElement),true);
-    const manager=await login(400091,'StatDept'), mp=await manager.newPage();await mp.goto('/#ir-reports?report=courses&semester=FA26');await mp.locator('.ir-report-selection').waitFor();
-    await mp.getByRole('button',{name:'Reporting definitions',exact:true}).click();
-    const manage=mp.getByRole('dialog').locator('details').filter({has:mp.locator('summary',{hasText:'Report management'})});await manage.locator(':scope > summary').click();eq(await manage.getByRole('button',{name:'Save Report Details',exact:true}).isVisible(),true);
-    // Only local report metadata is changed, restored through the same authorized API.
-    const originalDefinition=JSON.parse(sql("SELECT JSON_OBJECT('report_key',report_Key,'revision',revision,'report_title',report_Title,'description',description,'publication_state',publication_State) FROM Stat_Report_Definition WHERE report_Key='courses'"));
-    let definition=originalDefinition;
-    try {
-      eq((await manager.request.post('/api/actions/stat-save-report',{data:{...definition,sql:'SELECT * FROM Student'}})).status(),422,'Arbitrary SQL rejected');
-      eq((await manager.request.post('/api/actions/stat-save-report',{data:{...definition,publication_state:'Draft'}})).status(),200);
-      eq((await analyst.request.get('/api/stat/export?report=courses&semester=FA26')).status(),403,'Unpublished exports closed');
-      eq((await manager.request.post('/api/actions/stat-save-report',{data:definition})).status(),422,'Stale metadata revision rejected');
-    } finally {
-      const revision=Number(sql("SELECT revision FROM Stat_Report_Definition WHERE report_Key='courses'"));
-      eq((await manager.request.post('/api/actions/stat-save-report',{data:{...originalDefinition,revision}})).status(),200);
-    }
-    eq((await analyst.request.get('/api/stat/export?report=courses&semester=FA26')).status(),200,'Publication restored');
-    eq((await analyst.request.post('/api/actions/stat-save-report',{data:{}})).status(),403);
+    // Per the SRS both Stat accounts are read-only outside account settings: same download, no report management.
+    const manager=await login(400091,'StatDept');
+    for(const member of [manager,analyst]){const mp=await member.newPage();await mp.goto('/#ir-reports?report=courses&semester=FA26');await mp.locator('.ir-report-selection').waitFor();
+      eq(await mp.locator('.ir-report-download').evaluate(e=>e.tagName),'A','Download link for every Stat member');
+      await mp.getByRole('button',{name:'Reporting definitions',exact:true}).click();await mp.getByRole('dialog').waitFor();
+      eq(await mp.getByRole('dialog').locator('summary',{hasText:'Report management'}).count(),0,'No report management');
+      eq(/report management|save report details|\b(managers?|analysts?|drafts?|publish(ed|ing)?|publication)\b|approv(al|e) (the )?report|report titles?/i.test(await mp.locator('body').innerText()),false,'No management, approval or role wording');
+      eq(await mp.locator('form').filter({hasText:/report/i}).count(),0,'No report editing form');await mp.close();
+      eq((await member.request.post('/api/actions/stat-save-report',{data:{report_key:'courses',revision:'0',report_title:'x',description:'x'}})).status(),403,'Report definitions cannot be changed');}
     for(const route of ['transcript','degree-audit','admin-register'])eq((await analyst.request.get('/api/views/'+route+'?student_ID=100001')).status(),404);
     for(const action of ['register-student','record-grade','create-section','place-hold'])eq((await analyst.request.post('/api/actions/'+action,{data:{}})).status(),403);
     for(const [id,role,view]of [[100001,'Student','register'],[200001,'Faculty','teaching'],[300001,'Admin','admin-register']]){

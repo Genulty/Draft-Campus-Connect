@@ -31,6 +31,6 @@ DB_SOCKET=$(cat "$record")
 php -r '$s=getenv("DB_SOCKET"); if(!str_contains($s,"/campus-student-review-db."))exit(2); file_put_contents(dirname($s)."/statdept-owner.json",json_encode(["worktree"=>getcwd()]));'
 php tests/fixtures/statdept-local.php --local-demo
 printf 'Institutional analytics demo: http://localhost:%s/#stats\n' "$port"
-printf 'Synthetic Analyst: 400092; Manager: 400091; existing Aggregate: 400001.\n'
+printf 'Stat Department accounts (identical access): 400091, 400092; existing Aggregate: 400001.\n'
 printf 'Use the project synthetic fixture password. Privacy policy is proposed; no official census or academic policy is approved.\n'
 wait "$launcher"
