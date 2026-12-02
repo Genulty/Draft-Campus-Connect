@@ -10,6 +10,7 @@
 // rooms and meeting times are untouched. Each move uses the Admin Reassign Faculty checks (department
 // membership, teaching load, meeting conflicts including linked labs), skips sections whose instructor would
 // be left with no section that term, and is idempotent: a term where 200001 already teaches the course is skipped.
+// Afterwards the stored Fall 2026 class counts (no_Of_Classes) are recalculated exactly as the builder does.
 declare(strict_types=1);
 
 $root = dirname(__DIR__);
@@ -59,4 +60,7 @@ transaction(function () use ($fac) {
         }
         if (!$done) echo "$semester $course: no section could be assigned; unchanged.\n";
     }
+    // Keep the stored Fall 2026 class counts in step with the sections, as the builder does.
+    run("UPDATE Full_Time_Faculty f SET no_Of_Classes = (SELECT COUNT(*) FROM Course_Section cs WHERE cs.faculty_ID = f.faculty_ID AND cs.semester_ID = 'FA26')");
+    run("UPDATE Part_Time_Faculty f SET no_Of_Classes = (SELECT COUNT(*) FROM Course_Section cs WHERE cs.faculty_ID = f.faculty_ID AND cs.semester_ID = 'FA26')");
 });
