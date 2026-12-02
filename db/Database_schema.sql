@@ -490,6 +490,22 @@ CREATE TABLE Password_Reset (
   FOREIGN KEY (requested_By) REFERENCES Admin(admin_ID)
 );
 
+-- A student's submitted personal/alternate recovery email, for when they cannot reach their
+-- @campus.edu Login inbox (e.g. a locked account). A Read-Write admin reviews it; once Approved,
+-- it is used for every future forgot-password code, not just the one that prompted the review.
+-- One row per student: a new submission overwrites the prior email/status and goes back to
+-- Pending, so an already-approved address requires fresh review once it changes.
+CREATE TABLE Student_Recovery_Email (
+  student_ID   INT          PRIMARY KEY,
+  email        VARCHAR(100) NOT NULL,
+  status       ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Pending',
+  requested_At TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_By  INT,
+  reviewed_At  TIMESTAMP    NULL,
+  FOREIGN KEY (student_ID)  REFERENCES Student(student_ID) ON DELETE CASCADE,
+  FOREIGN KEY (reviewed_By) REFERENCES Admin(admin_ID)
+);
+
 -- ---------- Triggers ----------
 -- Keeps Course_Section.available_Seats correct without the app having to maintain it, and
 -- keeps the denormalized course_ID columns above in sync with the CRN they were entered with,
