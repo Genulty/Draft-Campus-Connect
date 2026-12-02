@@ -248,3 +248,30 @@ function adminSendReset(int $adminId, array $form): array
         return ['message'=>'A reset is available in the account owner’s authenticated local-demo Inbox.'];
     });
 }
+
+// ---------- Admin: set a temporary password directly, no email or code required ----------
+// For when campus-mail/real email delivery isn't available or isn't reliable (e.g. a mail
+// provider silently filtering automated messages) and the student needs back in right away.
+// Unlike adminSendReset(), there is no code/link/email step at all -- the admin already knows
+// the password because they typed it, so it applies immediately: it unlocks the account and
+// clears the failed-attempt counter, the same end state as a normal completed reset. The
+// account's next protected request already fails its credential check against the old password
+// hash (authenticatedSession() in security.php), so this also signs out any stale session
+// without any extra step. Does not depend on demoRecoveryEnabled()/requireRecoveryDelivery() --
+// that's the point: it works whether or not email delivery is configured.
+function adminSetPassword(int $adminId, array $form): array
+{
+    if (!adminCanUpdate($adminId)) fail('Read-Only admins cannot set a password.');
+    $name = is_string($form['login'] ?? null) ? trim($form['login']) : '';
+    $login = $name === '' ? null : findLogin($name);
+    if (!$login) fail('No account matches that email or ID.');
+    checkPassword($form['password'] ?? null, $form['confirm'] ?? null);
+    return transaction(function () use ($adminId, $login, $form) {
+        run('UPDATE Login SET user_Password = ?, no_Of_Tries = 0, lock_Var = 0 WHERE user_ID = ?',
+            [password_hash($form['password'], PASSWORD_DEFAULT), $login['user_ID']]);
+        run('UPDATE Password_Reset SET expires_At = NOW() WHERE user_ID = ? AND used_At IS NULL AND expires_At > NOW()', [$login['user_ID']]);
+        run("INSERT INTO Audit_Log (admin_ID,user_ID,action_Type,field_Name,old_Value,new_Value,date_Time)
+          VALUES (?,?,'Update','user_Password',NULL,'Admin set a temporary password directly',NOW())", [$adminId, $login['user_ID']]);
+        return ['message' => "Password set for {$login['user_ID']}. Give it to them directly -- they should sign in and change it."];
+    });
+}
