@@ -749,6 +749,26 @@ function viewHolds(array $u, array $q): array
     return ['title' => 'Student holds', 'subtitle' => $canUpdate ? null : READ_ONLY_NOTICE, 'blocks' => [$place, $active]];
 }
 
+// Admin review of students' submitted alternate/personal recovery emails (Student_Recovery_Email).
+// A student submits these from the sign-in page's Forgot Password flow when they cannot reach
+// their campus inbox (e.g. a locked account); approving one here is not one-time -- it is used
+// for every later forgot-password code until the student submits a different email.
+function viewRecoveryEmailRequests(array $u, array $q): array
+{
+    $canUpdate = adminCanUpdate((int) $u['id']);
+    $list = table('Submitted recovery emails', "SELECT sre.student_ID AS `Student ID`,
+            CONCAT(usr.first_Name, ' ', usr.last_Name) AS Student, sre.email AS `Submitted email`,
+            sre.status AS Status, DATE_FORMAT(sre.requested_At, '%b %e, %Y %l:%i %p') AS Submitted,
+            DATE_FORMAT(sre.reviewed_At, '%b %e, %Y %l:%i %p') AS Reviewed
+          FROM Student_Recovery_Email sre JOIN User usr ON usr.user_ID = sre.student_ID
+          ORDER BY sre.status = 'Pending' DESC, sre.requested_At DESC", [],
+        'Submitted from the sign-in page when a student cannot reach their campus inbox. Approving one applies to every later forgot-password request, not just the one pending now.');
+    $list['action'] = ['label' => 'Submit', 'endpoint' => 'review-recovery-email', 'column' => 'Student ID', 'field' => 'student_ID',
+        'disabled' => !$canUpdate, 'select' => ['name' => 'decision', 'defaultColumn' => null,
+            'options' => [['Approve', 'Approve'], ['Reject', 'Reject']]]];
+    return ['title' => 'Recovery email requests', 'subtitle' => $canUpdate ? null : READ_ONLY_NOTICE, 'blocks' => [$list]];
+}
+
 // Faculty workload / department roster: every faculty member, which department(s) they belong
 // to, and how much they're teaching in the chosen semester. A read-only report; no security gate.
 function viewFacultyRoster(array $u, array $q): array
@@ -1766,6 +1786,7 @@ const VIEWS = [
     'cancel-sections' => ['Cancel a section', ['Admin'], 'viewCancelSections'],
     'admin-register' => ['Register a student', ['Admin'], 'viewAdminRegister'],
     'holds' => ['Student holds', ['Admin'], 'viewHolds'],
+    'recovery-emails' => ['Recovery email requests', ['Admin'], 'viewRecoveryEmailRequests'],
     'faculty-roster' => ['Faculty workload', ['Admin'], 'viewFacultyRoster'],
     'update-user-info' => ['Update user info', ['Admin'], 'viewUpdateUserInfo'],
     'student-records' => ['Student records', ['Admin'], 'viewStudentRecords'],
