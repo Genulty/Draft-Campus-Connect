@@ -1342,11 +1342,16 @@ function masterSchedule(array $q): array
 {
     [$semester, $deptId, $filters] = semesterFilter($q);
 
-    $courseOpt = rows('SELECT DISTINCT cs.course_ID FROM Course_Section cs WHERE cs.semester_ID = ? ORDER BY cs.course_ID', [$semester]);
+    // Course and Faculty choices depend on the selected semester and department: only courses of that
+    // department with sections offered in the semester, and only faculty teaching those sections.
+    // A course or faculty choice that is no longer offered is dropped; a valid one is kept.
+    $courseOpt = rows("SELECT DISTINCT cs.course_ID FROM Course_Section cs JOIN Course c ON c.course_ID = cs.course_ID
+        WHERE cs.semester_ID = ? AND (? = '' OR c.dept_ID = ?) ORDER BY cs.course_ID", [$semester, $deptId, $deptId]);
     $courseId = in_array($q['course'] ?? null, array_column($courseOpt, 'course_ID'), true) ? $q['course'] : '';
 
     $facOpt = rows("SELECT DISTINCT cs.faculty_ID, CONCAT(u.first_Name, ' ', u.last_Name) AS name
-        FROM Course_Section cs JOIN User u ON u.user_ID = cs.faculty_ID WHERE cs.semester_ID = ? ORDER BY name", [$semester]);
+        FROM Course_Section cs JOIN User u ON u.user_ID = cs.faculty_ID JOIN Course c ON c.course_ID = cs.course_ID
+        WHERE cs.semester_ID = ? AND (? = '' OR c.dept_ID = ?) ORDER BY name", [$semester, $deptId, $deptId]);
     $facOpt = array_map(fn ($f) => ['faculty_ID' => (string) $f['faculty_ID'], 'name' => $f['name']], $facOpt);
     $facId = in_array($q['faculty'] ?? null, array_column($facOpt, 'faculty_ID'), true) ? $q['faculty'] : '';
 
