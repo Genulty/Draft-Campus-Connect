@@ -93,7 +93,20 @@
           <label>Email or ID<input name="login" type="text" required></label>
           <button type="submit" class="primary">Request recovery instructions</button>
         </form>
+        <p class="small"><a href="#" id="submit-recovery-email">Can't reach your campus email? Submit a personal recovery email</a></p>
         <p class="small"><a href="#" data-show="login-view">Back to sign in</a></p>
+      </div>
+
+      <!-- Alternate step: a locked-out student submits a personal email for admin approval -->
+      <div class="card" id="recovery-email-view" hidden>
+        <div><h2>Submit a recovery email</h2><p class="muted">An administrator will review this before it can be used. Once approved, it is used automatically for your future password resets.</p></div>
+        <div id="recovery-email-message"></div>
+        <form id="recovery-email-form">
+          <label>Email or ID<input name="login" type="text" required></label>
+          <label>Personal email<input name="email" type="email" required></label>
+          <button type="submit" class="primary">Submit for approval</button>
+        </form>
+        <p class="small"><a href="#" data-show="reset-view">Back</a></p>
       </div>
 
       <!-- Step 2: enter the code from the email -->
@@ -156,6 +169,6 @@
   </div>
 
   <script src="statdept.js?v=19"></script>
-  <script src="login.js?v=46"></script>
+  <script src="login.js?v=47"></script>
 </body>
 </html>
