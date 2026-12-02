@@ -1,15 +1,73 @@
 <?php
-// No real mail delivery is configured. Recovery is disabled by default; the local
-// demonstration stores mail for authenticated owners only, never ID/DOB visitors.
+// Local demonstration always stores mail for authenticated owners only, never ID/DOB visitors
+// (see inbox()). Real outbound delivery (sendRealMail()) is a best-effort addition on top of
+// that: it only runs when the server's config.php sets smtp_user/smtp_password, and a delivery
+// failure never breaks the reset flow -- the Email_Message/Inbox record is the reliable copy.
 declare(strict_types=1);
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/../vendor/phpmailer/src/Exception.php';
+require_once __DIR__ . '/../vendor/phpmailer/src/PHPMailer.php';
+require_once __DIR__ . '/../vendor/phpmailer/src/SMTP.php';
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception as PHPMailerException;
 const RESET_MINUTES = 15;
 const RESET_MAX_TRIES = 5;
 const RESET_ERROR = 'This code or link is invalid or unavailable. Request a new one.';
-function sendMail(int $userId, string $subject, string $body): void
+
+// Send a real email over SMTP (Gmail, by default) when the server is configured for it.
+// Never throws: a misconfigured or unreachable mail server must not break password
+// reset/change/notification, since the Email_Message/Inbox record already captured the message.
+function sendRealMail(string $to, string $subject, string $body): bool
 {
-    $to = one('SELECT user_Email FROM Login WHERE user_ID = ?', [$userId])['user_Email'];
+    $cfg = config();
+    if (!$cfg['smtp_user'] || !$cfg['smtp_password'] || !$cfg['smtp_from']) return false;
+    // Addresses are read from Login.user_Email, which on the class server are fictional
+    // @campus.edu addresses that cannot receive real mail; a send attempt to one of those
+    // simply fails here (caught below) and the Inbox record remains the record of truth.
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
+
+    $mailer = new PHPMailer(true);
+    try {
+        $mailer->isSMTP();
+        // sendMail() runs inside callers' DB transactions (reset issuance, completion, section
+        // cancellation), which hold row locks -- bound the SMTP round trip so a slow or hung
+        // mail server cannot hold those locks indefinitely.
+        $mailer->Timeout = 10;
+        $mailer->SMTPDebug = 0;
+        $mailer->Host = $cfg['smtp_host'];
+        $mailer->Port = $cfg['smtp_port'];
+        $mailer->SMTPAuth = true;
+        $mailer->Username = $cfg['smtp_user'];
+        $mailer->Password = $cfg['smtp_password'];
+        $mailer->SMTPSecure = $cfg['smtp_port'] === 465 ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+        $mailer->setFrom($cfg['smtp_from'], $cfg['smtp_from_name']);
+        $mailer->addAddress($to);
+        $mailer->Subject = $subject;
+        $mailer->isHTML(false);
+        $mailer->Body = $body;
+        $mailer->send();
+        return true;
+    } catch (PHPMailerException $e) {
+        error_log('sendRealMail failed: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function sendMail(int $userId, string $subject, string $body, ?string $overrideTo = null): void
+{
+    $to = $overrideTo ?? one('SELECT user_Email FROM Login WHERE user_ID = ?', [$userId])['user_Email'];
     run('INSERT INTO Email_Message (user_ID, to_Email, subject, body, sent_At) VALUES (?, ?, ?, ?, NOW())', [$userId,$to,$subject,$body]);
+    sendRealMail($to, $subject, $body);
+}
+
+// A student's admin-approved personal/alternate recovery email (Student_Recovery_Email), if any.
+// Used only for the unauthenticated Forgot-password code: a locked-out student cannot read the
+// authenticated in-app Inbox (demoMail()) at their fictional @campus.edu address, so once an
+// admin has approved a personal address it is used automatically from then on.
+function approvedRecoveryEmail(int $userId): ?string
+{
+    $row = one("SELECT email FROM Student_Recovery_Email WHERE student_ID = ? AND status = 'Approved'", [$userId]);
+    return $row['email'] ?? null;
 }
 function inbox(int $userId, int $limit = 50): array
 {
@@ -28,9 +86,13 @@ function startReset(int $userId, string $purpose, ?int $adminId = null): void
     run('INSERT INTO Password_Reset (user_ID,purpose,requested_By,code_Hash,token_Hash,created_At,expires_At)
       VALUES (?,?,?,?,?,NOW(),NOW() + INTERVAL '.RESET_MINUTES.' MINUTE)',
         [$userId,$purpose,$adminId,password_hash($code,PASSWORD_DEFAULT),hash('sha256',$token)]);
+    // A locked-out student's own request ('Forgot') delivers to their admin-approved personal
+    // email when one exists, since they cannot read the authenticated in-app Inbox while locked.
+    // Admin-initiated and own-password-change resets always use the account's Login address.
     sendMail($userId,'Your Campus Connect verification code',
         "Local development recovery demonstration.\n\nYour verification code is: $code\n\n/#reset?token=$token\n\n"
-        .'Expires in '.RESET_MINUTES.' minutes. It can complete one password change.');
+        .'Expires in '.RESET_MINUTES.' minutes. It can complete one password change.',
+        $purpose === 'Forgot' ? approvedRecoveryEmail($userId) : null);
 }
 function pendingReset(int $userId): ?array
 {
@@ -92,6 +154,28 @@ function requestForgotReset(array $form): array
         transaction(fn()=>startReset((int)$login['user_ID'],'Forgot'));
     }
     return ['message'=>'If the account is eligible, recovery instructions are available through its authenticated local-demo inbox.'];
+}
+// A student who cannot reach their @campus.edu Login inbox (e.g. a locked account) submits a
+// personal/alternate email from the sign-in page's Forgot Password flow. Pending until a
+// Read-Write admin approves it (reviewRecoveryEmail() in actions.php); approval is saved on the
+// account and reused for every later forgot-password request. Resubmitting (before or after a
+// decision) replaces the prior email and puts it back to Pending for fresh review. Like
+// requestForgotReset(), the response never reveals whether the account or email was accepted, so
+// this cannot be used to enumerate accounts; non-Student logins (Faculty/Admin/StatDept) are
+// silently ignored since this alternate-delivery flow is for students only.
+function requestRecoveryEmail(array $form): array
+{
+    requireRecoveryDelivery();
+    $name = is_string($form['login'] ?? null) ? trim($form['login']) : '';
+    $email = is_string($form['email'] ?? null) ? trim($form['email']) : '';
+    $login = $name === '' ? null : findLogin($name, ', u.user_Type');
+    if ($login && $login['user_Type'] === 'Student' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        run("INSERT INTO Student_Recovery_Email (student_ID, email, status, requested_At, reviewed_By, reviewed_At)
+          VALUES (?, ?, 'Pending', NOW(), NULL, NULL)
+          ON DUPLICATE KEY UPDATE email = VALUES(email), status = 'Pending', requested_At = NOW(), reviewed_By = NULL, reviewed_At = NULL",
+            [(int) $login['user_ID'], $email]);
+    }
+    return ['message' => 'If the account is eligible, the recovery email has been submitted for admin approval.'];
 }
 function verifyForgotCode(array $form): array
 {
