@@ -53,6 +53,11 @@ The `dbadmin` login can only see and change the `campus_connect` database. Turn 
 so the password isn't sent in plain text.
 
 ## Updating after new commits
+> **Academic records release:** the release that adds the rebuilt four-year academic records, the Senior
+> Capstone cohort and the Faculty 200001 sections also changes the hosted data. Follow
+> [docs/aws-deployment.md](docs/aws-deployment.md) for it (backup, rehearsal, data rebuild and rollback) instead of
+> only the two commands below.
+
 ```bash
 cd ~/draft-campus-connect
 git pull

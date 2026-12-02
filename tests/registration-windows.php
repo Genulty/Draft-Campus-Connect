@@ -40,6 +40,8 @@ function one(string $sql, array $params = []): ?array
     if (str_starts_with($sql, 'SELECT s.student_ID AS id')) return null; // This fixture has no audit profile.
     if (str_starts_with($sql, 'SELECT student_ID FROM Student')) return in_array($params[0], [1,2], true) ? ['student_ID'=>$params[0]] : null;
     if (str_starts_with($sql, 'SELECT COUNT(*) AS n FROM (')) return ['n'=>0];
+    // Senior Capstone rule: the section being added (never a Capstone in this fixture).
+    if (str_starts_with($sql, 'SELECT cs.CRN AS crn, cs.course_ID AS code')) return ['crn'=>$params[0], 'code'=>'TEST100', 'term_start'=>'2027-01-25'];
     if (str_starts_with($sql, 'SELECT cs.*') || str_starts_with($sql, 'SELECT e.grade')) return selectFixture($sql, $params)[0] ?? null;
     if (str_contains($sql, 'COALESCE(ug.undergraduate_Student_Type')) return ['dept'=>'TEST','load_type'=>'Full-time','student_Type'=>'Undergraduate'];
     if (str_contains($sql, 'SELECT s.student_Type')) return ['student_Type'=>'Undergraduate','student_Year'=>'Senior','load_type'=>'Full-time'];
@@ -54,6 +56,7 @@ function rows(string $sql, array $params = []): array
     if (str_starts_with($sql, 'SELECT DISTINCT m.course_ID, m.CRN')) return [];
     if (str_contains($sql, 'FROM Student_History h LEFT JOIN Course c')) return [];
     if (str_contains($sql, 'FROM Gen_Ed_Requirement r')) return [];
+    if (str_contains($sql, 'NOT EXISTS (SELECT 1 FROM Student_History h WHERE h.student_ID = e.student_ID AND h.CRN = e.CRN)')) return []; // no Capstone held
     if (str_contains($sql, 'FROM Semester')) return selectFixture($sql, $params);
     if (str_contains($sql, 'FROM Department')) return [['dept_ID'=>'TEST','dept_Name'=>'Fixture department'], ['dept_ID'=>'OTHER','dept_Name'=>'Other fixture']];
     foreach (['Student_Hold', 'Course_Prerequisite', 'Course_Program_Restriction',

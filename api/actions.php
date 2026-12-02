@@ -5,6 +5,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/academic-standing.php';
+require_once __DIR__ . '/capstone-eligibility.php';
 
 const GRADE_ORDER = "'F','D','D+','C-','C','C+','B-','B','B+','A-','A'";
 const MAX_CREDITS = ['Full-time' => 16, 'Part-time' => 8];  // S-F7, S-F8
@@ -123,6 +124,8 @@ function checkAdd(int $studentId, int $crn, bool $lock, ?int $previewEarnedCredi
             : 'Graduate students cannot register for undergraduate courses.');
     }
     checkCourseProgram($studentId, $sec['course_ID'], $sec['course_Type']);
+    // Senior Capstone: final semester only (standing, prerequisites and the projected Degree Audit).
+    if (isSeniorCapstone($sec['course_ID']) && capstoneAddProblem($studentId, $sec) !== null) fail(CAPSTONE_DENIED);
     // A course's level (the thousands digit of its number) sets the minimum standing to take it:
     // 1000-level is open to anyone, 2000 needs Sophomore+, 3000 needs Junior+, 4000 needs Senior+.
     if ($sec['course_Type'] === 'Undergraduate') {
@@ -140,9 +143,15 @@ function checkAdd(int $studentId, int $crn, bool $lock, ?int $previewEarnedCredi
     $already = one('SELECT cs.CRN FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN
       WHERE e.student_ID = ? AND cs.course_ID = ? AND cs.semester_ID = ?', [$studentId, $sec['course_ID'], $sec['semester_ID']]);
     if ($already) fail("You are already registered for {$sec['course_ID']} this semester (CRN {$already['CRN']}).");
+    // A passed course may be repeated only when the best grade is below the highest minimum grade that a
+    // prerequisite or requirement rule asks of it (for example a C- where a later course needs C). The
+    // Degree Audit still counts its credit once.
     $passed = one("SELECT h.grade FROM Student_History h JOIN Course_Section hc ON hc.CRN = h.CRN
-      WHERE h.student_ID = ? AND hc.course_ID = ? AND h.grade <> 'F'", [$studentId, $sec['course_ID']]);
-    if ($passed) fail("You already passed {$sec['course_ID']} (grade {$passed['grade']}).");
+      WHERE h.student_ID = ? AND hc.course_ID = ? AND h.grade <> 'F'
+      ORDER BY FIELD(h.grade, " . GRADE_ORDER . ') DESC LIMIT 1', [$studentId, $sec['course_ID']]);
+    if ($passed && auditGradeRank($passed['grade']) >= courseRepeatMinimum($sec['course_ID'])) {
+        fail("You already passed {$sec['course_ID']} (grade {$passed['grade']}).");
+    }
     $inProgress = one('SELECT s.semester_Name FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN
       JOIN Semester s ON s.semester_ID = cs.semester_ID WHERE e.student_ID = ? AND cs.course_ID = ? AND e.grade IS NULL',
         [$studentId, $sec['course_ID']]);
@@ -171,7 +180,22 @@ function checkAdd(int $studentId, int $crn, bool $lock, ?int $previewEarnedCredi
       WHERE e.student_ID = ? AND m.semester_ID = ? AND ' . overlapsAny('m.time_Slot_ID', count($newSlots)),
         [$studentId, $sec['semester_ID'], ...$newSlots]);
     if ($clash) fail("$label meets at the same time as {$clash['course_ID']} (CRN {$clash['CRN']}).");
+    // A registered Capstone semester must stay the final one.
+    if (!isSeniorCapstone($sec['course_ID']) && ($problem = capstoneAddProblem($studentId, $sec)) !== null) fail($problem);
     return $label;
+}
+
+// The highest minimum grade any rule requires of a course (as a grade rank; 0 when none is above F):
+// prerequisites of other courses, major/minor requirements, Gen Ed options and Degree Audit course rules.
+function courseRepeatMinimum(string $courseId): int
+{
+    $mins = array_column(registrationCatalogRows('SELECT min_Grade_Req AS m FROM Course_Prerequisite WHERE prerequisite_Course_ID = ?
+        UNION ALL SELECT min_Grade_Req FROM Major_Course_Requirement WHERE course_ID = ?
+        UNION ALL SELECT min_Grade_Req FROM Minor_Course_Requirement WHERE course_ID = ?', [$courseId, $courseId, $courseId]), 'm');
+    foreach (['Gen_Ed_Requirement_Course', 'Degree_Audit_Supplemental_Course', 'Degree_Audit_Elective_Course'] as $table) {
+        $mins = [...$mins, ...array_column(registrationCatalogRows("SELECT min_Grade_Req AS m FROM $table WHERE course_ID = ?", [$courseId]), 'm')];
+    }
+    return $mins ? max(array_map(static fn ($m) => auditGradeRank($m) ?? 0, $mins)) : 0;
 }
 
 // Shared missing-prerequisite evidence for validation and the read-only Register explanation.
@@ -218,6 +242,8 @@ function dropSection(int $studentId, int $crn): array
         if (!$row['drop_open']) fail("The drop period for {$row['semester_Name']} is {$row['drop_Start']} to {$row['drop_End']}.");
         if ($row['grade'] !== null) fail('A graded section cannot be dropped.');
         run('DELETE FROM Enrollment WHERE student_ID = ? AND CRN = ?', [$studentId, $crn]);
+        // Revalidate a registered Senior Capstone against the schedule after the drop (rolls back on failure).
+        if (($problem = capstoneScheduleProblem($studentId)) !== null) fail($problem);
         return ['message' => "Dropped {$row['course_ID']} (CRN $crn)."];
     });
 }
@@ -554,6 +580,12 @@ function cancelSection(int $adminId, array $form): array
                 'You have been dropped from this section. Please register for an alternate section before the add period ends.');
         }
         run('DELETE FROM Enrollment WHERE CRN = ?', [$crn]);
+        // Do not leave a registered Senior Capstone without a course it depends on (rolls back on failure).
+        foreach ($students as $stu) {
+            if (capstoneScheduleProblem((int) $stu['student_ID']) !== null) {
+                fail("Student {$stu['student_ID']} needs {$sec['course_ID']} to stay eligible for Senior Capstone this term. Resolve their registration before cancelling this section.");
+            }
+        }
         // "Marks the Class record as cancelled and removes it from the active schedule" -- the
         // schema has no cancelled-flag column on Course_Section, so removing it from the active
         // schedule means deleting the row (and its lab meeting, if it has one).

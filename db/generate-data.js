@@ -2,6 +2,13 @@
 // db/Database_schema.sql, following the rules in the System Manual's SRS.
 // The output is the same every run (seeded random).
 //   node db/generate-data.js
+//
+// Academic records (2026-11-30): undergraduate transcripts and current/future registrations are
+// produced by db/build-academic-records.php, which runs against a loaded database (schema, this
+// seed and the database/migrations data) and uses the application's own rules: earned-credit
+// standing, prerequisites, the registration validator and the Senior Capstone rule. It adds the
+// Fall 2022 - Spring 2024 terms for four-year progression. This file still writes the older
+// short histories; always run the builder after loading. Validate with tests/academic-data-report.php.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -377,9 +384,15 @@ const passed = (s, cid, min = 'D') => s.history[cid] !== undefined && GRADE_RANK
 // A course's level sets the minimum undergraduate standing to take it: 1000-level is open to
 // anyone, 2000 needs Sophomore+, 3000 needs Junior+, 4000 needs Senior+. (Graduate 5000-level
 // courses are already gated by course_Type matching the student's grad/undergrad status.)
+// Standing comes from credits actually earned so far (api/academic-standing.php), never from the
+// intended cohort label: Freshman 0-31, Sophomore 32-56, Junior 57-87, Senior 88+.
 const STANDING_ORDER = { Freshman: 1, Sophomore: 2, Junior: 3, Senior: 4 };
 const MIN_STANDING_FOR_LEVEL = { 2: 'Sophomore', 3: 'Junior', 4: 'Senior' };
-const meetsStanding = (s, c) => s.grad || !MIN_STANDING_FOR_LEVEL[c.level] || STANDING_ORDER[s.year] >= STANDING_ORDER[MIN_STANDING_FOR_LEVEL[c.level]];
+const standingFor = (credits) => (credits >= 88 ? 'Senior' : credits >= 57 ? 'Junior' : credits >= 32 ? 'Sophomore' : 'Freshman');
+const meetsStanding = (s, c) => s.grad || !MIN_STANDING_FOR_LEVEL[c.level] || STANDING_ORDER[standingFor(s.credits)] >= STANDING_ORDER[MIN_STANDING_FOR_LEVEL[c.level]];
+// Senior Capstone is final-semester only and depends on the full Degree Audit
+// (api/capstone-eligibility.php); generated data never registers anyone for it.
+const SENIOR_CAPSTONE_COURSES = new Set(['CS480']);
 
 // Registers every attending student for one semester, enforcing the SRS registration rules:
 // no grad/undergrad mixing (S-F5/6), prerequisites (S-F4), seats (S-F9), credit limits (S-F7/8),
@@ -399,6 +412,7 @@ function register(semId, open) {
       if (count >= target) break;
       const c = courses[sec.course];
       if (c.grad !== s.grad) continue;
+      if (SENIOR_CAPSTONE_COURSES.has(c.id)) continue;
       if (sec.students.length >= SECTION_SEATS) continue;
       if (credits + c.credits > MAX_CREDITS[s.type]) continue;
       if (!meetsStanding(s, c)) continue;
@@ -495,7 +509,8 @@ for (const k of running.filter((x) => x.sem === 'FA26')) {
 // ---------- student records ----------
 const entryDate = { FA24: '2024-08-15', FA25: '2025-08-15', FA26: '2026-08-15' };
 for (const s of students) {
-  insert('Student', ['student_ID','major_ID','student_Year','student_Type'], [s.id, s.majors[0], s.year, s.grad ? 'Graduate' : 'Undergraduate']);
+  // Undergraduates store the standing their earned credits give them, not the intended cohort label.
+  insert('Student', ['student_ID','major_ID','student_Year','student_Type'], [s.id, s.majors[0], s.grad ? s.year : standingFor(s.credits), s.grad ? 'Graduate' : 'Undergraduate']);
   s.fails = Object.values(s.history).filter((g) => g === 'F').length;
   if (!s.grad) {
     insert('Undergraduate_Student', ['student_ID','dept_ID','undergraduate_Student_Type'], [s.id, s.dept, s.type]);

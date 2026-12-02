@@ -15,6 +15,16 @@ const [socket, mode] = process.argv.slice(2);
 const review = mode === '--student-review';
 assert.match(socket, review ? /^\/.+\/campus-student-review-db\.[A-Za-z0-9]+\/mysql\.sock$/ : /^\/(?:private\/)?tmp\/campus-audit-preview\.[A-Za-z0-9]+\/mysql\.sock$/);
 const base = process.env.REGISTER_BASE || (review ? 'http://127.0.0.1:3012' : 'http://localhost:3003');
+// Plain seed: the inspected sections. Rebuilt academic data (Fall 2022 present): open, conflict-free sections of the same courses.
+const sectionsFor = (codes, alongside = []) => {
+  const q = sql => execFileSync('mysql', ['--no-defaults', '--protocol=SOCKET', `--socket=${socket}`, '--user=root', '--batch', '--raw', '--skip-column-names', 'campus_connect'], { input: sql, encoding: 'utf8' }).trim();
+  return q("SELECT COUNT(*) FROM Semester WHERE semester_ID='FA22'") === '1' ? require('./fixtures/first-term-schedule.cjs').pick(q, codes, alongside) : null;
+};
+// Rebuilt data only: non-CS 1000-level sections without prerequisites in the given credit pattern.
+const fillFor = (credits, alongside) => {
+  const q = sql => execFileSync('mysql', ['--no-defaults', '--protocol=SOCKET', `--socket=${socket}`, '--user=root', '--batch', '--raw', '--skip-column-names', 'campus_connect'], { input: sql, encoding: 'utf8' }).trim();
+  return q("SELECT COUNT(*) FROM Semester WHERE semester_ID='FA22'") === '1' ? require('./fixtures/first-term-schedule.cjs').fill(q, credits, alongside, 'CS') : null;
+};
 const mysql = sql => execFileSync('mysql', [
   '--no-defaults', '--protocol=SOCKET', `--socket=${socket}`, '--user=root', '--batch', '--raw',
   '--skip-column-names', 'campus_connect',
@@ -94,7 +104,8 @@ async function run() {
       assert.equal(creditLoad(await load()), '0 of 16');
 
       if (major === 'CS-BS') {
-        for (const crn of [10541, 10542]) {
+        const csPair = sectionsFor(['CS110', 'CS115']) || [10541, 10542];
+        for (const crn of csPair) {
           assert.ok(addable(await load()).rows.some(row => row[0] === crn));
           const response = await submit(crn);
           assert.equal(response.status(), 200, await response.text());
@@ -120,11 +131,13 @@ async function run() {
           assert.deepEqual(schedule(await load(dept)), schedule(all));
           assert.equal(creditLoad(await load(dept)), '6 of 16');
         }
-        for (const crn of [10565, 10597, 10569]) {
+        // Seed: MATH110, PSY110, BIO110 (3 + 3 + 4 credits). Rebuilt data: any open, conflict-free trio with the same credits.
+        const trio = fillFor([3, 3, 4], csPair) || [10565, 10597, 10569];
+        for (const [i, crn] of trio.entries()) {
           assert.ok(addable(await load()).rows.some(row => row[0] === crn), `Expected CRN ${crn} to fit`);
           const response = await submit(crn);
           assert.equal(response.status(), 200, await response.text());
-          if (crn === 10597) assert.equal(creditLoad(await load()), '12 of 16');
+          if (i === 1) assert.equal(creditLoad(await load()), '12 of 16');
         }
         const atCap = await load();
         assert.equal(creditLoad(atCap), '16 of 16');
@@ -141,26 +154,28 @@ async function run() {
         const all = await load();
         const cs = await load('CS');
         // A degree requirement is not an access restriction; no explicit rule is configured here.
-        assert.ok(addable(cs).rows.some(row=>row[0]===10551));
+        const cs110 = (sectionsFor(['CS110']) || [10551])[0];
+        assert.ok(addable(cs).rows.some(row=>row[0]===cs110));
         const seatSnapshot = seats();
-        const allowed = await submit(10551); assert.equal(allowed.status(),200,await allowed.text());
-        const dropped = await context.request.post(base+'/api/actions/drop-section',{data:{CRN:10551}});
+        const allowed = await submit(cs110); assert.equal(allowed.status(),200,await allowed.text());
+        const dropped = await context.request.post(base+'/api/actions/drop-section',{data:{CRN:cs110}});
         assert.equal(dropped.status(),200,await dropped.text());
         assert.equal(creditLoad(await load()),'0 of 16');assert.equal(seats(),seatSnapshot);
 
         await selectDepartment('BIO');
         const biology = addable(await load('BIO'));
-        const bio110 = biology.rows.find(row => row[0] === 10579);
+        const lab = (sectionsFor(['BIO110']) || [10579])[0];
+        const bio110 = biology.rows.find(row => row[0] === lab);
         assert.match(bio110[biology.columns.indexOf('Requirement match')], /Natural Sciences/);
         assert.ok(bio110[biology.columns.indexOf('Lab time')]);
         const offered = page.locator('.table-card').filter({ has: page.getByRole('heading', { name: 'Sections you can add', exact: true }) });
-        await revealSection(page,10579);
-        const row = offered.locator('tr[data-crn="10579"]');
+        await revealSection(page,lab);
+        const row = offered.locator(`tr[data-crn="${lab}"]`);
         const accepted = page.waitForResponse(r => r.url().endsWith('/api/actions/add-section'));
         await row.getByRole('button', { name: 'Add', exact: true }).click();
         assert.equal((await accepted).status(), 200);
         assert.equal(creditLoad(await load()), '4 of 16');
-        assert.ok(schedule(await load()).some(row => row[0] === 10579));
+        assert.ok(schedule(await load()).some(row => row[0] === lab));
       }
       assert.deepEqual(errors, []);
       await context.close();

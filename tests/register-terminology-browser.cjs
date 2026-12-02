@@ -1,4 +1,4 @@
-// Read-only walkthrough; safe on the running disposable demo. No course adds.
+// Walkthrough without course adds. On rebuilt academic data it creates one test-only student (disposable fixture only).
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const base = process.env.REGISTER_BASE || 'http://127.0.0.1:3020';
@@ -8,7 +8,17 @@ assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
  try {
   const c = await browser.newContext();
   await c.route('**/*', r => r.request().url().startsWith(base+'/') ? r.continue() : r.abort());
-  assert.equal((await c.request.post(base+'/api/login',{data:{email:'100001',role:'Student',password:process.env.DEMO_PASSWORD}})).status(),200);
+  // Plain seed: 100001. Rebuilt academic data: a test-only CS student created through the Admin route with one
+  // posted BIO115 grade, so BIO220 (Liberal Arts) and HIST110 (World History) are open requirements.
+  let refId='100001';
+  const q=s=>require('node:child_process').execFileSync('mysql',['--no-defaults','--socket='+process.argv[2],'-uroot','-NBr','campus_connect'],{input:s,encoding:'utf8'}).trim();
+  if(process.argv[2]&&q("SELECT COUNT(*) FROM Semester WHERE semester_ID='FA22'")==='1'){
+   assert.equal((await c.request.post(base+'/api/login',{data:{email:'300001',role:'Admin',password:process.env.DEMO_PASSWORD}})).status(),200);
+   const r=await c.request.post(base+'/api/actions/create-user',{data:{role:'Student',first_Name:'Terminology',last_Name:'Fixture',gender:'Other',DOB:'2006-01-01',level:'Undergraduate',load:'Full-time',major_ID:'CS-BS',password:process.env.DEMO_PASSWORD,confirm:process.env.DEMO_PASSWORD}});assert.equal(r.status(),200,await r.text());
+   refId=(await r.json()).message.match(/\bID (\d+),/)[1];
+   q(`INSERT INTO Student_History(student_ID,CRN,course_ID,semester_ID,grade) SELECT ${refId},CRN,course_ID,semester_ID,'B' FROM Course_Section WHERE course_ID='BIO115' AND semester_ID='SP26' ORDER BY CRN LIMIT 1`);
+  }
+  assert.equal((await c.request.post(base+'/api/login',{data:{email:refId,role:'Student',password:process.env.DEMO_PASSWORD}})).status(),200);
   const get = async path => {const r=await c.request.get(base+path);assert.equal(r.status(),200);return r.json();};
   const view=await get('/api/views/register?semester=SP27&dept=&unmet='),audit=(await get('/api/views/degree-audit')).blocks.find(b=>b.type==='degree-audit').audit;
   const groups=view.blocks.flatMap(b=>b.courseGroups||[]),group=code=>groups.find(g=>g.code===code);
@@ -28,7 +38,7 @@ assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
     assert.equal(candidate.match,'Applies to: Major Requirements — '+required.title);confirmed={id,group:candidate};break;}
   }
   assert.ok(confirmed,'No real unplanned major requirement found');
-  await c.request.post(base+'/api/login',{data:{email:'100001',role:'Student',password:process.env.DEMO_PASSWORD}});
+  await c.request.post(base+'/api/login',{data:{email:refId,role:'Student',password:process.env.DEMO_PASSWORD}});
   const p=await c.newPage();await p.goto(base+'/#register?semester=SP27&dept=&unmet=');
   const bg=p.locator('details[data-course="BIO220"]');await bg.waitFor();
   const badge=bg.locator(':scope > summary .registration-provisional');await badge.waitFor();
@@ -38,9 +48,11 @@ assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
   if(!(await bg.evaluate(e=>e.open)))await bg.locator(':scope > summary').click();
   assert.equal(await bg.locator('.registration-course-content .registration-match').count(),0);
   assert.equal(await bg.getByText('Linked lab',{exact:true}).count(),0);
-  await bg.getByText('Lab',{exact:true}).waitFor();await bg.getByText('Lecture',{exact:true}).waitFor();
-  assert.equal(await bg.locator('.registration-meeting-fields').count(),2);
-  for(const field of ['Days','Time','Location'])assert.equal(await bg.locator('.registration-meeting-fields dt').filter({hasText:new RegExp('^'+field+'$')}).count(),2);
+  // One section row: lecture and lab meetings (rebuilt data may offer more than one BIO220 section).
+  const sec=bg.locator('tr',{has:p.locator('.registration-meeting-fields')}).first();
+  await sec.getByText('Lab',{exact:true}).waitFor();await sec.getByText('Lecture',{exact:true}).waitFor();
+  assert.equal(await sec.locator('.registration-meeting-fields').count(),2);
+  for(const field of ['Days','Time','Location'])assert.equal(await sec.locator('.registration-meeting-fields dt').filter({hasText:new RegExp('^'+field+'$')}).count(),2);
   const hg=p.locator('details[data-course="HIST110"]');if(!(await hg.evaluate(e=>e.open)))await hg.locator(':scope > summary').click();
   const more=hg.locator('.registration-other-matches');await more.locator('summary').click();
   await more.getByText('Applies to: Liberal Arts Requirement',{exact:true}).waitFor();assert.ok(await more.locator('.registration-provisional').count()>0);
@@ -55,6 +67,6 @@ assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
   await confirmedSummary.waitFor();assert.equal(await confirmedSummary.locator('.registration-match-label').textContent(),confirmed.group.match);
   assert.equal(await confirmedSummary.locator('.registration-provisional').count(),0);
   console.log(`Confirmed mapping: student ${confirmed.id}, ${confirmed.group.code}, ${confirmed.group.match}`);
-  console.log('PASS actual Register/Degree Audit names, confirmed/provisional metadata and accessible explanations, multiple and absent matches, lecture/lab fields, keyboard focus, desktop/mobile; no academic writes.');
+  console.log('PASS actual Register/Degree Audit names, confirmed/provisional metadata and accessible explanations, multiple and absent matches, lecture/lab fields, keyboard focus, desktop/mobile; no academic writes'+(refId==='100001'?'':' beyond the test-only reference student')+'.');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
