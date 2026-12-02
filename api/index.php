@@ -18,6 +18,7 @@ require __DIR__ . '/accounts.php';
 require __DIR__ . '/student.php';
 require __DIR__ . '/mail.php';
 require __DIR__ . '/views.php';
+require __DIR__ . '/admin-manage.php';
 
 // Presentation metadata only; never an activation path for synthetic reporting.
 function portalEnvironment(): array
@@ -135,6 +136,12 @@ switch (true) {
             'upsert-department' => ['Admin'], 'reassign-faculty' => ['Admin'], 'update-section-time-slot' => ['Admin'],
             'cancel-section' => ['Admin'], 'register-student' => ['Admin'], 'place-hold' => ['Admin'],
             'remove-hold' => ['Admin'], 'update-user-info' => ['Admin'],
+            'update-course' => ['Admin'], 'save-prerequisite' => ['Admin'], 'remove-prerequisite' => ['Admin'],
+            'save-program' => ['Admin'], 'save-program-course' => ['Admin'], 'remove-program-course' => ['Admin'],
+            'save-faculty-departments' => ['Admin'], 'save-building' => ['Admin'], 'save-room' => ['Admin'],
+            'admin-drop-section' => ['Admin'], 'admin-add-major' => ['Admin'], 'admin-drop-major' => ['Admin'],
+            'admin-add-minor' => ['Admin'], 'admin-drop-minor' => ['Admin'], 'assign-advisor' => ['Admin'],
+            'remove-advisor' => ['Admin'], 'admin-update-grade' => ['Admin'],
         ];
         if (!in_array($user['role'], $allowed[$m[1]] ?? [], true)) respond(403, ['error' => 'Your role cannot do that.']);
         // A-F2 applies to all Admin-only actions. Own-account actions remain available to every role.
@@ -169,6 +176,23 @@ switch (true) {
             'place-hold' => placeHold((int) $user['id'], $body),
             'remove-hold' => removeHold((int) $user['id'], $body),
             'update-user-info' => updateUserInfo((int) $user['id'], $body),
+            'update-course' => updateCourse((int) $user['id'], $body),
+            'save-prerequisite' => savePrerequisite((int) $user['id'], $body),
+            'remove-prerequisite' => removePrerequisite((int) $user['id'], $body),
+            'save-program' => saveProgram((int) $user['id'], $body),
+            'save-program-course' => saveProgramCourse((int) $user['id'], $body),
+            'remove-program-course' => removeProgramCourse((int) $user['id'], $body),
+            'save-faculty-departments' => saveFacultyDepartments((int) $user['id'], $body),
+            'save-building' => saveBuilding((int) $user['id'], $body),
+            'save-room' => saveRoom((int) $user['id'], $body),
+            'admin-drop-section' => adminDropSection((int) $user['id'], $body),
+            'admin-add-major' => adminProgramChange((int) $user['id'], $body, 'add-major'),
+            'admin-drop-major' => adminProgramChange((int) $user['id'], $body, 'drop-major'),
+            'admin-add-minor' => adminProgramChange((int) $user['id'], $body, 'add-minor'),
+            'admin-drop-minor' => adminProgramChange((int) $user['id'], $body, 'drop-minor'),
+            'assign-advisor' => assignAdvisor((int) $user['id'], $body),
+            'remove-advisor' => removeAdvisor((int) $user['id'], $body),
+            'admin-update-grade' => adminUpdateGrade((int) $user['id'], $body),
         });
 
     default:

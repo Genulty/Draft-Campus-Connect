@@ -92,6 +92,9 @@ function one(string $sql, array $params = []): ?array
 function transaction(callable $work): mixed
 {
     $pdo = db();
+    // Nested call (an Admin action reusing a Student action): run inside the caller's transaction,
+    // so the change and its audit record commit or roll back together.
+    if ($pdo->inTransaction()) return $work();
     $pdo->beginTransaction();
     try {
         $result = $work();

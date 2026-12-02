@@ -159,6 +159,20 @@ async function run() {
       'update-section-time-slot': { CRN: 10579, time_Slot_ID: 1 },
       'cancel-section': { CRN: 10579 }, 'register-student': enrollment,
       'place-hold': hold, 'remove-hold': { student_ID: 100019, hold_Type:'Academic' }, 'update-user-info': update,
+      // Catalog and record maintenance (A-R10 to A-R42): valid requests that a Read-Write admin could make.
+      'update-course': { course_ID: 'CS350', course_Name: 'Web Development QA', course_Credits: '3', course_Type: 'Undergraduate', course_Desc: '' },
+      'save-prerequisite': { course_ID: 'CS350', prerequisite_Course_ID: 'CS335', min_Grade_Req: 'C' },
+      'remove-prerequisite': { course_ID: 'CS350', prerequisite_Course_ID: 'CS115' },
+      'save-program': { kind: 'Major', program_ID: 'QA-BS', program_Name: 'B.S. in QA Fixture', dept_ID: 'CS' },
+      'save-program-course': { kind: 'Major', program_ID: 'CS-BS', course_ID: 'CS350', min_Grade_Req: 'C' },
+      'remove-program-course': { kind: 'Major', program_ID: 'CS-BS', course_ID: 'MATH360' },
+      'save-faculty-departments': { faculty_ID: 200005, dept_1: 'CS', dept_2: 'MATH' },
+      'save-building': { building_ID: 'QAB', building_Name: 'QA Fixture Hall', building_Usage: 'Academic' },
+      'save-room': { building_ID: 'ACB', room_No: 'QA1', room_Type: 'Lecture', capacity: '20' },
+      'admin-drop-section': enrollment, 'admin-add-major': { student_ID: 100014, major_ID: 'PHYS-BS' },
+      'admin-drop-major': { student_ID: 100014, major_ID: 'MATH-BS' }, 'admin-add-minor': { student_ID: 100014, minor_ID: 'PSY-MIN' },
+      'admin-drop-minor': { student_ID: 100014, minor_ID: 'PSY-MIN' }, 'assign-advisor': { student_ID: 100014, faculty_ID: 200011 },
+      'remove-advisor': { student_ID: 100014, faculty_ID: 200013 }, 'admin-update-grade': { student_ID: 100002, CRN: 10029, grade: 'A' },
     };
     const router = readFileSync(path.resolve(__dirname, '../api/index.php'), 'utf8');
     const governed = [...router.matchAll(/'([a-z-]+)'\s*=>\s*\['Admin'\]/g)].map(matches => matches[1]);
