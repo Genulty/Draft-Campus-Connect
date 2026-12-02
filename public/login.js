@@ -1407,7 +1407,7 @@ document.getElementById('logout').addEventListener('click', async () => {
 });
 
 // ---------- Switching between sign in and password reset ----------
-const authViews = ['login-view', 'reset-view', 'code-view', 'newpass-view', 'mail-view'];
+const authViews = ['login-view', 'reset-view', 'code-view', 'newpass-view', 'mail-view', 'recovery-email-view'];
 function showAuthView(id) {
   for (const v of authViews) document.getElementById(v).hidden = v !== id;
 }
@@ -1502,6 +1502,22 @@ onSubmit(newpassForm, document.getElementById('newpass-message'), (body) => post
 document.getElementById('open-mail').addEventListener('click', (e) => {
   e.preventDefault();
   showAuthView('mail-view');
+});
+
+// A student who cannot reach their campus inbox (e.g. a locked account) submits a personal
+// email here for an admin to review; it carries no code or password reset by itself.
+const recoveryEmailForm = document.getElementById('recovery-email-form');
+document.getElementById('submit-recovery-email').addEventListener('click', (e) => {
+  e.preventDefault();
+  recoveryEmailForm.reset();
+  document.getElementById('recovery-email-message').replaceChildren();
+  recoveryEmailForm.login.value = resetForm.login.value;
+  showAuthView('recovery-email-view');
+  (recoveryEmailForm.login.value ? recoveryEmailForm.email : recoveryEmailForm.login).focus();
+});
+onSubmit(recoveryEmailForm, document.getElementById('recovery-email-message'), (body) => postJson('/api/reset/recovery-email', body), (data) => {
+  showBox(document.getElementById('recovery-email-message'), 'notice', data.message);
+  recoveryEmailForm.reset();
 });
 
 // The emailed link (#reset?token=...) skips the code and goes straight to choosing a new password.
