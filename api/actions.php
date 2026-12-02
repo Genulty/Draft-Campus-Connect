@@ -644,6 +644,31 @@ function removeHold(int $adminId, array $form): array
     });
 }
 
+// ---------- Admin: review a student's submitted alternate/personal recovery email ----------
+// Approve or reject a Student_Recovery_Email row (submitted via the sign-in page's Forgot
+// Password flow -- requestRecoveryEmail() in mail.php). Approving lets startReset() deliver
+// every future forgot-password code to that address instead of the fictional @campus.edu Login
+// address; it is not one-time -- it stays in effect until the student submits a different email.
+// Works on a prior decision too, so an admin can revoke an earlier Approve by choosing Reject.
+// Read-Only admins are blocked by the generic adminCanUpdate() gate in index.php, so this
+// function does not repeat that check itself.
+function reviewRecoveryEmail(int $adminId, array $form): array
+{
+    return transaction(function () use ($adminId, $form) {
+        $studentId = filter_var($form['student_ID'] ?? null, FILTER_VALIDATE_INT);
+        if ($studentId === false) fail('Choose a valid student.');
+        $decision = (string) ($form['decision'] ?? '');
+        if (!in_array($decision, ['Approve', 'Reject'], true)) fail('Choose Approve or Reject.');
+        $request = one('SELECT email, status FROM Student_Recovery_Email WHERE student_ID = ?', [$studentId]);
+        if (!$request) fail('That student has not submitted a recovery email.');
+        $status = $decision === 'Approve' ? 'Approved' : 'Rejected';
+        run('UPDATE Student_Recovery_Email SET status = ?, reviewed_By = ?, reviewed_At = NOW() WHERE student_ID = ?',
+            [$status, $adminId, $studentId]);
+        logUpdate($adminId, 'Update', 'Recovery_Email', $request['status'], "$status: {$request['email']}", $studentId);
+        return ['message' => "Recovery email for student $studentId: $status."];
+    });
+}
+
 // ---------- Admin: update a user's personal information upon request (UC24/25) ----------
 function updateUserInfo(int $adminId, array $form): array
 {
