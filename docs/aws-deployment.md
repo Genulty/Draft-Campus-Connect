@@ -24,6 +24,11 @@ None of the four changes the same files as another (2 builds on 1). After mergin
 
 ## 1. Before you start
 
+**Server requirement:** `api/mail.php` loads PHPMailer from `vendor/phpmailer/` (`Exception.php`, `PHPMailer.php`,
+`SMTP.php`). That folder is not in the repository. It must already be present in the server checkout, or every
+`/api/` request fails. Check with `ls ~/draft-campus-connect/vendor/phpmailer/src/` before updating the code.
+The data scripts below do not need it.
+
 1. Agree on a short maintenance window (about 15 minutes) and one person who runs the steps.
 2. In the Lightsail console, open the instance → **Snapshots** → **Create instance snapshot**. This is the
    full rollback point for the server, code and database together.
@@ -96,29 +101,64 @@ sudo mysql campus_connect_staging -e "SHOW TABLES LIKE 'Gen_Ed%'; SHOW TABLES LI
 
 Write down which migrations you applied. Step 4 repeats exactly the same ones on the live database.
 
-### 3d. Rebuild the academic records on the copy
+### 3d. Check the builder's inputs against the repository seed
+
+The builder is deterministic: it reproduces the tested dataset (Capstone cohort, Faculty 200001, History staffing,
+every transcript and registration) **only when the records it reads are the same as the repository seed**. Every
+extra undergraduate draws from the same random sequence, so a single added student changes every later grade,
+standing, seat and section, and the Capstone cohort can fall below the 5-student minimum. Check first (read-only):
 
 ```bash
 cd ~/campus-release
-sudo CAMPUS_CONFIG=/root/campus-staging-config.php php -d memory_limit=512M db/build-academic-records.php --apply --approved-database --dry-run
-sudo CAMPUS_CONFIG=/root/campus-staging-config.php php -d memory_limit=512M db/build-academic-records.php --apply --approved-database
-sudo CAMPUS_CONFIG=/root/campus-staging-config.php php db/assign-presentation-faculty.php --apply --approved-database
+sudo CAMPUS_CONFIG=/root/campus-staging-config.php php db/verify-academic-data.php --inputs
 ```
 
-* The dry run changes nothing and prints the Capstone and Senior counts it would produce.
-* The builder runs in one transaction. On any error it rolls back and prints `Rolled back: ...`.
-* If the hosted data still matches the repository seed, the builder prints
-  `"history":3216,"fall":750,"spring":550,"capstone":6`. Different numbers mean the hosted database had other
-  changes. That is fine, but compare them with step 3f before continuing.
-* The second script gives Faculty 200001 Fall 2026 CS335 and Spring 2027 CS350, then reports what it changed.
+The check lists every difference by table and key, for example
+`Student matches the repository seed — 5 extra (107902, 108480, 120176, 122988, 186183)`.
 
-### 3e. Validate the copy
+* **Undergraduates added on the hosted site** (Student, Undergraduate_Student, Student_Major rows that are extra):
+  keep them out of the rebuild with `--keep-students=ID,...`. Run the check again with the same list. It should
+  print `Inputs match the repository seed`.
+* **Any other difference** (changed courses, sections, holds, majors, graduate records): do not continue. Report
+  the listed rows so the team can decide whether they are legitimate changes. The rebuild would otherwise produce
+  a dataset that was never tested.
 
-Save the queries at the end of this document (**Validation queries**) as `~/verify-release.sql` and run:
+### 3e. Rebuild the academic records on the copy
+
+Use the kept list from 3d (here the five students added on the hosted site):
 
 ```bash
-sudo mysql -t campus_connect_staging < ~/verify-release.sql
+KEEP=107902,108480,120176,122988,186183
+sudo CAMPUS_CONFIG=/root/campus-staging-config.php php -d memory_limit=512M db/build-academic-records.php --apply --approved-database --keep-students=$KEEP --dry-run
+sudo CAMPUS_CONFIG=/root/campus-staging-config.php php -d memory_limit=512M db/build-academic-records.php --apply --approved-database --keep-students=$KEEP
+sudo CAMPUS_CONFIG=/root/campus-staging-config.php php db/assign-presentation-faculty.php --apply --approved-database
+sudo CAMPUS_CONFIG=/root/campus-staging-config.php php db/verify-academic-data.php --keep-students=$KEEP
 ```
+
+* The dry run changes nothing. It must print `"capstone":6`.
+* The builder runs in one transaction. On any error it rolls back and prints `Rolled back: ...`.
+* Expected summary: `"rebuilt":180,"history":3216,"fall":750,"spring":550,"capstone":6`, followed by
+  `kept_registrations`, which lists any Fall 2026 / Spring 2027 registration of a kept student that could not be
+  re-added (for example a section that is now full). Kept students keep their accounts, logins, programs and holds.
+  Their own registrations are re-added through the normal registration rules using seats nobody else needed, and
+  their standing follows their own transcript.
+* The Faculty 200001 step prints `FA26 CS335 CRN 10438: now taught by Pavel Clarke (was 200008)` and the Spring
+  2027 CS350 line. If moving a section would leave its instructor with no section, it swaps instead with a
+  section 200001 already teaches, but only when department, load and meeting-time checks pass both ways.
+* `db/verify-academic-data.php` is read-only. It must end with `All checks passed and the academic tables match
+  the tested build.` and exit with code 0. It checks:
+  * section sizes;
+  * teaching loads;
+  * faculty, room and student conflicts;
+  * the Senior Capstone;
+  * Faculty 200001;
+  * History staffing;
+  * standing against earned credits;
+  * stored class counts;
+  * every foreign key;
+  * then compares 14 academic tables with the tested build.
+
+  `tests/academic-data-report.php` intentionally runs only against disposable test fixtures; use this script on servers.
 
 ### 3f. Review what the rebuild replaces
 
@@ -138,7 +178,7 @@ It **replaces**, for undergraduates only:
 * the historical Fall 2022–Spring 2024 terms and their sections;
 * derived standing and credit fields.
 
-It also resizes Fall 2026 / Spring 2027 offerings to demand, using the Admin Create Section rules. Undergraduates added on the hosted site are rebuilt too, from their recorded standing.
+It also resizes Fall 2026 / Spring 2027 offerings to demand, using the Admin Create Section rules. Undergraduates named in `--keep-students` are not rebuilt (see 3d).
 
 List the hosted records that would be replaced, and decide with the team which ones were legitimate:
 
@@ -189,8 +229,11 @@ cd ~/draft-campus-connect && git pull origin main && git log --oneline -1
 # 4. Repeat exactly the migrations you applied in 3c, now against campus_connect, for example:
 #    sudo mysql campus_connect < database/migrations/2026-11-11-add-general-education.sql
 
-# 5. Rebuild the academic data and assign Faculty 200001 (the server config file is used automatically).
-sudo php -d memory_limit=512M db/build-academic-records.php --apply --approved-database
+# 5. Check the inputs, rebuild with the same kept list as the rehearsal, assign Faculty 200001
+#    (the server config file is used automatically). Stop if the input check reports anything new.
+KEEP=107902,108480,120176,122988,186183
+sudo php db/verify-academic-data.php --inputs --keep-students=$KEEP
+sudo php -d memory_limit=512M db/build-academic-records.php --apply --approved-database --keep-students=$KEEP
 sudo php db/assign-presentation-faculty.php --apply --approved-database
 
 # 6. Only if the team decided in 3f to keep later attendance: load the predeploy backup as
@@ -201,7 +244,9 @@ sudo php db/assign-presentation-faculty.php --apply --approved-database
 #      SELECT a.student_ID, a.CRN, a.attendance_Date, a.attendance_Status FROM campus_connect_previous.Attendance a
 #      JOIN campus_connect.Enrollment e ON e.student_ID = a.student_ID AND e.CRN = a.CRN WHERE a.attendance_Date > '2026-10-02'"
 
-# 7. Validate, then re-run the setup script (keeps the MySQL password and the class-site setting) and reopen.
+# 7. Validate (must end "All checks passed ..."), then re-run the setup script (keeps the MySQL password
+#    and the class-site setting) and reopen.
+sudo php db/verify-academic-data.php --keep-students=$KEEP
 sudo mysql -t campus_connect < ~/verify-release.sql
 sudo bash deploy/lightsail-setup.sh
 sudo systemctl start $FPM
@@ -280,6 +325,10 @@ UNION ALL SELECT 'Stored Fall 2026 class counts out of step', COUNT(*) FROM Full
 | Senior Capstone (CS480) students | 6 |
 | Faculty 200001 sections in FA26 + SP27 | 2 |
 | Sections over 10, faculty over load, class counts out of step | 0, 0, 0 |
+
+Students kept with `--keep-students` are counted on top of these values. For example, five kept Freshmen with no
+transcript make the Freshman count 64. Registrations of kept students that were re-added add to the Fall/Spring
+totals. `db/verify-academic-data.php` excludes them when it compares with the tested build.
 
 `db/validate.sql` (the existing SRS rule checks) can be run as well:
 `sudo mysql -t campus_connect < db/validate.sql`.

@@ -3,6 +3,9 @@
 //
 //   php db/build-academic-records.php --apply            (disposable fixture from tests/*-demo.sh only)
 //   php db/build-academic-records.php --apply --approved-database   (any database; needs the user's approval)
+//   ... --keep-students=107902,108480     undergraduates added after the repository seed (for example by an Admin on
+//                                         the hosted site): kept exactly as they are and left out of the rebuild, so
+//                                         they do not change the deterministic result for everyone else (see below)
 //
 // Keeps every account, identity, declared program, hold, graduate record, catalog row and the
 // Fall 2026 / Spring 2027 section offerings. Rebuilds: historical terms (adds FA22-SP24), their
@@ -28,6 +31,22 @@ if (!in_array('--approved-database', $argv, true) && (!str_contains($socket, '/c
     fwrite(STDERR, "Refusing: not a disposable fixture started from this checkout. Use --approved-database only with the user's approval.\n");
     exit(2);
 }
+// Undergraduates to keep as they are. The rebuild is deterministic for a given set of students: every extra
+// student draws from the same random sequence and changes every later grade, standing and seat choice. Kept
+// students are left out of the rebuild entirely; their own registrations are re-added afterwards through
+// checkAdd() where still valid, using only seats nobody in the rebuild needed.
+$keepStudents = [];
+foreach ($argv as $arg) if (str_starts_with($arg, '--keep-students=')) {
+    foreach (array_filter(explode(',', substr($arg, 16)), 'strlen') as $v) {
+        $id = filter_var(trim($v), FILTER_VALIDATE_INT);
+        if ($id === false || !one("SELECT 1 AS ok FROM Student WHERE student_ID = ? AND student_Type = 'Undergraduate'", [$id])) {
+            fwrite(STDERR, "Refusing: --keep-students value '$v' is not an undergraduate student in this database.\n");
+            exit(2);
+        }
+        $keepStudents[$id] = true;
+    }
+}
+$keepList = $keepStudents ? implode(',', array_keys($keepStudents)) : '0';
 mt_srand(5910);
 
 // ---------- helpers ----------
@@ -120,11 +139,22 @@ foreach (rows('SELECT f.faculty_ID AS id, f.faculty_Type AS type, MIN(fd.date_Of
     FROM Faculty f JOIN Faculty_Department fd USING (faculty_ID) GROUP BY f.faculty_ID, f.faculty_Type') as $f) $faculty[(int) $f['id']] = $f;
 
 // ---------- remove the old undergraduate academic records ----------
-$ugIds = array_map('intval', array_column(rows("SELECT student_ID FROM Student WHERE student_Type = 'Undergraduate' ORDER BY student_ID"), 'student_ID'));
+$ugIds = array_map('intval', array_column(rows("SELECT student_ID FROM Student WHERE student_Type = 'Undergraduate' AND student_ID NOT IN ($keepList) ORDER BY student_ID"), 'student_ID'));
 $ugList = implode(',', $ugIds);
 run("DELETE FROM Attendance WHERE student_ID IN ($ugList)");
 run("DELETE FROM Student_History WHERE student_ID IN ($ugList)");
 run("DELETE FROM Enrollment WHERE student_ID IN ($ugList)");
+// Kept students: set aside their Fall 2026 / Spring 2027 registrations (with grades and attendance) so they hold
+// no seats during the rebuild; they are re-added after it. Their earlier records stay where they are.
+$currentCrns = implode(',', array_column(rows("SELECT CRN FROM Course_Section WHERE semester_ID IN ('FA26', 'SP27')"), 'CRN')) ?: '0';
+$keptCurrent = rows("SELECT e.student_ID, e.CRN, e.grade, cs.course_ID, cs.semester_ID FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN
+    WHERE e.student_ID IN ($keepList) AND e.CRN IN ($currentCrns) ORDER BY e.student_ID, e.CRN");
+$keptHistory = rows("SELECT * FROM Student_History WHERE student_ID IN ($keepList) AND CRN IN ($currentCrns)");
+$keptAttendance = rows("SELECT student_ID, CRN, attendance_Date, attendance_Status FROM Attendance WHERE student_ID IN ($keepList) AND CRN IN ($currentCrns)");
+// Plain deletes (no join to Course_Section): the seat-count triggers update Course_Section.
+run("DELETE FROM Attendance WHERE student_ID IN ($keepList) AND CRN IN ($currentCrns)");
+run("DELETE FROM Student_History WHERE student_ID IN ($keepList) AND CRN IN ($currentCrns)");
+run("DELETE FROM Enrollment WHERE student_ID IN ($keepList) AND CRN IN ($currentCrns)");
 $histList = "'" . implode("','", $historical) . "'";
 // Historical undergraduate sections now without anyone become candidates again; graduate ones stay.
 $keepSections = [];
@@ -143,7 +173,7 @@ foreach (rows("SELECT DISTINCT cs.semester_ID, cs.course_ID FROM Course_Section 
     WHERE cs.semester_ID IN ('FA26', 'SP27') AND c.course_Type = 'Undergraduate' ORDER BY cs.course_ID") as $s) $offered[substr($s['semester_ID'], 0, 2)][] = $s['course_ID'];
 // Foundational required courses (1000/2000-level) that gate later requirements of a held major run every
 // fall and spring, so a prerequisite chain is not limited to one term a year (e.g. CS220 before CS330/335/340).
-foreach (array_keys(array_flip(array_column(rows("SELECT DISTINCT m.major_ID FROM Student_Major m JOIN Student s USING (student_ID) WHERE s.student_Type = 'Undergraduate'"), 'major_ID'))) as $m) {
+foreach (array_keys(array_flip(array_column(rows("SELECT DISTINCT m.major_ID FROM Student_Major m JOIN Student s USING (student_ID) WHERE s.student_Type = 'Undergraduate' AND s.student_ID NOT IN ($keepList)"), 'major_ID'))) as $m) {
     foreach (array_keys($majorReq[$m] ?? []) as $req) foreach ($prereqs[$req] ?? [] as [$pre]) {
         if (isset($majorReq[$m][$pre]) && level($pre) <= 2) foreach (['FA', 'SP'] as $t) if (!in_array($pre, $offered[$t], true)) $offered[$t][] = $pre;
     }
@@ -155,7 +185,7 @@ foreach (registrationCatalogRows('SELECT requirement_ID FROM Gen_Ed_Requirement_
 }
 $genEdCodes = array_fill_keys(array_merge(...array_map('array_keys', array_values($genEd))), true);
 // Required by a major that undergraduates actually hold (History, Chemistry, ... have no majors yet).
-$heldMajors = array_column(rows("SELECT DISTINCT m.major_ID FROM Student_Major m JOIN Student s USING (student_ID) WHERE s.student_Type = 'Undergraduate'"), 'major_ID');
+$heldMajors = array_column(rows("SELECT DISTINCT m.major_ID FROM Student_Major m JOIN Student s USING (student_ID) WHERE s.student_Type = 'Undergraduate' AND s.student_ID NOT IN ($keepList)"), 'major_ID');
 $requiredCodes = array_fill_keys(array_merge(...array_map(static fn ($m) => array_keys($majorReq[$m] ?? []), $heldMajors)), true);
 $singleOption = array_fill_keys(array_merge(...array_map(static fn ($o) => count($o) === 1 ? array_keys($o) : [], array_values($genEd))), true);
 foreach (array_keys($singleOption) as $code) foreach ($prereqs[$code] ?? [] as [$pre]) $singleOption[$pre] = true;   // e.g. HIST115 for HIST220
@@ -232,7 +262,7 @@ foreach ($historical as $tid) {
 // ---------- students: cohort, ability, programs ----------
 $students = [];
 foreach (rows("SELECT s.student_ID AS id, s.major_ID AS major, s.student_Year AS label, u.undergraduate_Student_Type AS type
-    FROM Student s JOIN Undergraduate_Student u USING (student_ID) WHERE s.student_Type = 'Undergraduate' ORDER BY s.student_ID") as $s) {
+    FROM Student s JOIN Undergraduate_Student u USING (student_ID) WHERE s.student_Type = 'Undergraduate' AND s.student_ID NOT IN ($keepList) ORDER BY s.student_ID") as $s) {
     $id = (int) $s['id'];
     $majors = array_column(rows('SELECT major_ID FROM Student_Major WHERE student_ID = ? ORDER BY date_Of_Choice, major_ID', [$id]), 'major_ID');
     if (!in_array($s['major'], $majors, true)) array_unshift($majors, $s['major']);
@@ -424,7 +454,10 @@ foreach ($historical as $tid) {
 $insertSection = 'INSERT INTO Course_Section (CRN, course_ID, section_No, faculty_ID, time_Slot_ID, room_ID, semester_ID, max_Seats) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
 foreach ($sections as $tid => $list) foreach ($list as $crn => $s) {
     $running = count($s['students']) >= 5 || $s['grad'];
-    if ($s['existing'] && !$running) {
+    // A section that still holds a kept student's own earlier records is not removed.
+    $keptHere = $keepStudents && one("SELECT 1 AS ok FROM Enrollment WHERE CRN = ? AND student_ID IN ($keepList)
+        UNION SELECT 1 FROM Student_History WHERE CRN = ? AND student_ID IN ($keepList)", [$crn, $crn]);
+    if ($s['existing'] && !$running && !$keptHere) {
         run('DELETE FROM Faculty_History WHERE CRN = ?', [$crn]);
         run('DELETE FROM Course_Section WHERE CRN = ?', [$crn]);
     } elseif (!$s['existing'] && $running) {
@@ -691,7 +724,31 @@ $fall = $registerTerm('FA26', '2026-08-24 12:00:00', true, [], $adjustOfferings,
 // Students who finish their degree in Fall 2026 (Capstone with every requirement registered) do not return in Spring 2027.
 $finishing = [];
 foreach (rows("SELECT DISTINCT e.student_ID FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN WHERE cs.semester_ID = 'FA26' AND cs.course_ID IN ('" . implode("','", SENIOR_CAPSTONE_COURSES) . "')") as $r) $finishing[(int) $r['student_ID']] = 'graduating Fall 2026';
-$spring = $registerTerm('SP27', one('SELECT NOW() AS n')['n'], false, $finishing, $capstoneOffer, $addSection, $springPending);
+$springAsOf = one('SELECT NOW() AS n')['n'];
+$spring = $registerTerm('SP27', $springAsOf, false, $finishing, $capstoneOffer, $addSection, $springPending);
+// Kept students: re-add each set-aside registration through checkAdd() at the same reference times the rebuild
+// used, when the section still exists for the same course; restore its attendance and grade. Others are reported.
+$keptReport = ['readded' => 0, 'not_readded' => []];
+foreach ($keptCurrent as $k) {
+    run('SET timestamp = UNIX_TIMESTAMP(?)', [$k['semester_ID'] === 'FA26' ? '2026-08-24 12:00:00' : $springAsOf]);
+    $same = one('SELECT 1 AS ok FROM Course_Section WHERE CRN = ? AND course_ID = ?', [$k['CRN'], $k['course_ID']]);
+    try { if (!$same) throw new RuleError('the section no longer runs'); checkAdd((int) $k['student_ID'], (int) $k['CRN'], false); }
+    catch (RuleError $e) { $keptReport['not_readded'][] = "{$k['student_ID']} {$k['course_ID']} CRN {$k['CRN']}: " . $e->getMessage(); continue; }
+    run('INSERT INTO Enrollment (student_ID, CRN, grade) VALUES (?, ?, ?)', [$k['student_ID'], $k['CRN'], $k['grade']]);
+    foreach ($keptHistory as $h) if ($h['student_ID'] == $k['student_ID'] && $h['CRN'] == $k['CRN'])
+        run('INSERT INTO Student_History (student_ID, CRN, semester_ID, grade) VALUES (?, ?, ?, ?)', [$h['student_ID'], $h['CRN'], $h['semester_ID'], $h['grade']]);
+    foreach ($keptAttendance as $a) if ($a['student_ID'] == $k['student_ID'] && $a['CRN'] == $k['CRN'])
+        run('INSERT IGNORE INTO Attendance (student_ID, CRN, attendance_Date, attendance_Status) VALUES (?, ?, ?, ?)', [$a['student_ID'], $a['CRN'], $a['attendance_Date'], $a['attendance_Status']]);
+    $keptReport['readded']++;
+}
+run('SET timestamp = DEFAULT');
+// Kept students' standing follows their own transcript, as for everyone else.
+foreach (array_keys($keepStudents) as $id) {
+    $credits = studentEarnedCredits($id);
+    run('UPDATE Student SET student_Year = ? WHERE student_ID = ?', [undergraduateClassYear($credits), $id]);
+    run('UPDATE Full_Time_Undergraduate SET credits_Earned = ? WHERE student_ID = ?', [$credits, $id]);
+    run('UPDATE Part_Time_Undergraduate SET credits_Earned = ? WHERE student_ID = ?', [$credits, $id]);
+}
 // Fall 2026 teaching counts follow the final Fall 2026 sections.
 run("UPDATE Full_Time_Faculty f SET no_Of_Classes = (SELECT COUNT(*) FROM Course_Section cs WHERE cs.faculty_ID = f.faculty_ID AND cs.semester_ID = 'FA26')");
 run("UPDATE Part_Time_Faculty f SET no_Of_Classes = (SELECT COUNT(*) FROM Course_Section cs WHERE cs.faculty_ID = f.faculty_ID AND cs.semester_ID = 'FA26')");
@@ -733,5 +790,6 @@ $db->commit();
 $summary = one("SELECT (SELECT COUNT(*) FROM Student_History) AS history, (SELECT COUNT(*) FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN WHERE cs.semester_ID = 'FA26') AS fall,
   (SELECT COUNT(*) FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN WHERE cs.semester_ID = 'SP27') AS spring,
   (SELECT COUNT(*) FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN WHERE cs.course_ID IN ('" . implode("','", SENIOR_CAPSTONE_COURSES) . "')) AS capstone");
-echo json_encode(['rebuilt' => count($students), 'terms' => count($terms)] + $summary + ['offering_changes' => array_map('count', $offeringLog)]), "\n";
+echo json_encode(['rebuilt' => count($students), 'terms' => count($terms)] + $summary + ['offering_changes' => array_map('count', $offeringLog)]
+    + ($keepStudents ? ['kept_students' => array_keys($keepStudents), 'kept_registrations' => $keptReport] : [])), "\n";
 if (in_array('--log', $argv, true)) echo json_encode($offeringLog, JSON_PRETTY_PRINT), "\n";
