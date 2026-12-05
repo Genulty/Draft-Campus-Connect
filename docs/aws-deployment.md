@@ -267,6 +267,67 @@ the class site holds only fictional students, and the Stat pages show every figu
   * all 10 departments appear with no "Withheld" values.
 * **Master Schedule** (Student, Faculty, Admin and the public page): choosing a department limits the Course and Faculty lists to that department. Clear filters keeps the semester.
 
+## 4a. Production sequence for this release (approved corrections included)
+
+The team's approved data decisions are applied by `db/apply-approved-corrections.php`. The script:
+* requires `--database=NAME` matching the configured database;
+* requires `--admin=ID`, the approving Read-Write admin;
+* runs inside one transaction;
+* is a dry run unless `--apply` is given;
+* records every change in `Audit_Log`;
+* is safe to repeat.
+
+The changes it makes:
+* **`--corrections`** (before the rebuild):
+  * removes section CRN 10625 and graduate course CS600, only while nothing refers to them;
+  * restores student 100001's major declaration date to 2024-08-15.
+* **`--registrations`** (after the rebuild): registers the four registration exceptions of kept students in the approved sections (HIST110 10931, CS110 10551, MATH110 10555), or in another open, degree-applicable 1000-level section if one fails. Each one goes through `checkAdd()`.
+
+Rehearse on the validated staging copy first, using the config file that points at it. Nothing in it is regenerated:
+
+```bash
+cd ~/campus-release            # checkout with this release
+KEEP=107902,108480,120176,122988,186183; ADMIN=300001; CFG=/root/campus-staging-v2-config.php; DB=campus_connect_staging_v2
+for step in corrections registrations; do
+  sudo CAMPUS_CONFIG=$CFG php db/apply-approved-corrections.php --database=$DB --admin=$ADMIN --$step
+  sudo CAMPUS_CONFIG=$CFG php db/apply-approved-corrections.php --database=$DB --admin=$ADMIN --$step --apply
+done
+sudo CAMPUS_CONFIG=$CFG php db/verify-academic-data.php --keep-students=$KEEP; echo "exit=$?"
+```
+
+Then production, in one SSH session, during a short maintenance window. Run each command and read its output before running the next:
+
+```bash
+FPM="php$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')-fpm"
+STAMP=$(date +%Y%m%d-%H%M); KEEP=107902,108480,120176,122988,186183; ADMIN=300001
+cd ~/draft-campus-connect && git rev-parse --short HEAD          # write down: the rollback revision
+ls vendor/phpmailer/src/                                          # must list Exception.php, PHPMailer.php, SMTP.php
+
+sudo systemctl stop $FPM                                          # 1. pause writes
+sudo mkdir -p /var/backups/campus-connect                         # 2. fresh backup, verified
+sudo sh -c "mysqldump --single-transaction --routines --triggers --events --set-gtid-purged=OFF campus_connect | gzip > /var/backups/campus-connect/campus_connect-$STAMP-predeploy.sql.gz"
+sudo gunzip -t /var/backups/campus-connect/campus_connect-$STAMP-predeploy.sql.gz && echo "backup OK"
+
+git fetch origin && git checkout main && git pull --ff-only origin main && git log --oneline -1   # 3. code
+
+sudo php db/apply-approved-corrections.php --database=campus_connect --admin=$ADMIN --corrections            # 4. dry run
+sudo php db/apply-approved-corrections.php --database=campus_connect --admin=$ADMIN --corrections --apply
+sudo php db/verify-academic-data.php --inputs --keep-students=$KEEP     # 5. must print "Inputs match the repository seed"
+
+sudo php -d memory_limit=512M db/build-academic-records.php --apply --approved-database --keep-students=$KEEP --dry-run   # 6. "capstone":6
+sudo php -d memory_limit=512M db/build-academic-records.php --apply --approved-database --keep-students=$KEEP
+sudo php db/assign-presentation-faculty.php --apply --approved-database                                    # 7.
+
+sudo php db/apply-approved-corrections.php --database=campus_connect --admin=$ADMIN --registrations          # 8. dry run
+sudo php db/apply-approved-corrections.php --database=campus_connect --admin=$ADMIN --registrations --apply
+
+sudo php db/verify-academic-data.php --keep-students=$KEEP; echo "exit=$?"   # 9. "All checks passed ...", exit=0
+sudo bash deploy/lightsail-setup.sh && sudo systemctl start $FPM             # 10. reopen
+```
+
+Stop at the first step whose output differs from what is described here. Restore with section 5 if anything was
+already applied. Steps 4, 6 and 8 each commit in one transaction, so a failure inside any of them changes nothing.
+
 ## 5. Rollback
 
 Code and data (keeps the server as it is; about 5 minutes):
