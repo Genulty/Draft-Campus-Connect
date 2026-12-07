@@ -19,6 +19,7 @@ require __DIR__ . '/student.php';
 require __DIR__ . '/mail.php';
 require __DIR__ . '/views.php';
 require __DIR__ . '/admin-manage.php';
+require __DIR__ . '/attendance-records.php';
 
 // Presentation metadata only; never an activation path for synthetic reporting.
 function portalEnvironment(): array
