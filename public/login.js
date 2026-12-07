@@ -456,21 +456,25 @@ function renderDegreeAudit(audit, majorOptions) {
     return panel;
   };
   const preview = audit.preview;
+  // The major picker sits at the bottom of the audit. While a preview is showing, a short note with the way
+  // back stays at the top, above the preview results.
+  let controls = null;
   if (Object.keys(majorOptions).length) {
-    const controls = section('Preview another major');
-    if (preview) controls.append(el('p', 'audit-student-name', `Previewing ${preview.major_name}. Your major hasn’t changed.`));
+    controls = section('Preview another major');
     controls.append(el('p', 'muted audit-note', 'The preview replaces your primary major and keeps any secondary major and minor.'));
     controls.append(renderBlock({ type: 'filters', filters: [
       { name: 'preview_major', label: 'Major to preview', value: preview?.major_id ?? '',
         options: [['', 'Choose a major'], ...Object.entries(majorOptions)] },
     ] }, 'degree-audit'));
     if (preview) {
+      const notice = section('Previewing another major');
+      notice.append(el('p', 'audit-student-name', `Previewing ${preview.major_name}. Your major hasn’t changed.`));
       const back = el('button', null, 'Back to my current audit');
       back.type = 'button';
       back.addEventListener('click', () => openView('degree-audit'));
-      controls.append(back);
+      notice.append(back);
+      root.append(notice);
     }
-    root.append(controls);
   }
   if (preview) {
     const addList = (container, items, render) => {
@@ -762,6 +766,7 @@ function renderDegreeAudit(audit, majorOptions) {
   history.append(auditTable('Other Academic Coursework', historyColumns, historyRows(audit.other_coursework), 'No transcript coursework outside the stored major/minor course lists is recorded.'));
   history.append(el('p', 'muted audit-note', 'General Education and Liberal Arts matches appear in their own sections. Elective allocation requires approved rules.'));
   root.append(history);
+  if (controls) root.append(controls);
   return root;
 }
 
