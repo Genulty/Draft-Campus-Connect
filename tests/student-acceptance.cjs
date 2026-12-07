@@ -263,14 +263,29 @@ async function run() {
       const programs=()=>get(c,'my-programs');
       const majors=async()=>table(await programs(),'My majors').rows.map(row=>row[0]);
       const minors=async()=>table(await programs(),'My minor').rows.map(row=>row[0]);
+      // Changes are requests: nothing changes until a Read-Write admin approves (S-R24–S-R30, A-R37–A-R40).
+      const admin=await browser.newContext();
+      await expectResponse(await admin.request.post(base+'/api/login',{data:{email:'300001',password,role:'Admin'}}),200);
+      const approve=async match=>{
+        const pending=table(await programs(),'My requests').rows.find(row=>row[4]==='Pending');
+        assert.ok(pending,'A pending request was expected');
+        await expectResponse(await action(admin,'review-program-request',{request_ID:pending[0],decision:'Approve'}),200,match);
+      };
+      const approved=async(name,data,match)=>{
+        const before=[await majors(),await minors()];
+        await expectResponse(await action(c,name,data),200,/sent for approval/);
+        assert.deepEqual([await majors(),await minors()],before,'A request changed the record before approval');
+        await approve(match);
+      };
       assert.deepEqual(await majors(),['MATH-BS']);
       await expectResponse(await action(c,'add-major',{major_ID:'UNKNOWN'}),422,/does not exist/);
       await expectResponse(await action(c,'add-major',{major_ID:'CS-MS'}),422,/graduate program/);
-      const addForm=page.locator('form').filter({has:page.getByRole('heading',{name:'Add a major',exact:true})});
+      const addForm=page.locator('form').filter({has:page.getByRole('heading',{name:'Request: Add a major',exact:true})});
       await addForm.locator('select[name=major_ID]').selectOption('CS-BS');
       const reply=page.waitForResponse(r=>r.url().endsWith('/api/actions/add-major'));
-      await addForm.getByRole('button',{name:'Add major',exact:true}).click();
-      await expectResponse(await reply,200,/second major/);
+      await addForm.getByRole('button',{name:'Send request',exact:true}).click();
+      await expectResponse(await reply,200,/sent for approval/);
+      await approve(/second major/);
       await page.reload();
       await page.getByRole('cell',{name:'CS-BS',exact:true}).waitFor();
       assert.deepEqual(await majors(),['MATH-BS','CS-BS']);
@@ -279,30 +294,30 @@ async function run() {
       await expectResponse(await action(c,'change-major',{from_ID:'BIO-BS',major_ID:'ECON-BS'}),422,/only change/);
       await expectResponse(await action(c,'drop-major',{major_ID:'BIO-BS'}),422,/only drop/);
       const before=audit(await get(c,'degree-audit'));
-      await expectResponse(await action(c,'change-major',{from_ID:'MATH-BS',major_ID:'ECON-BS'}),200,/was changed/);
+      await approved('change-major',{from_ID:'MATH-BS',major_ID:'ECON-BS'},/was changed/);
       await page.reload();
       await page.getByRole('cell',{name:'ECON-BS',exact:true}).waitFor();
       const after=audit(await get(c,'degree-audit'));
       assert.equal(after.programs.find(p=>p.is_primary).id,'ECON-BS');
       assert.deepEqual(after.credits,before.credits);
-      await expectResponse(await action(c,'drop-major',{major_ID:'CS-BS'}),200,/was dropped/);
+      await approved('drop-major',{major_ID:'CS-BS'},/was dropped/);
       assert.deepEqual(await majors(),['ECON-BS']);
       await expectResponse(await action(c,'drop-major',{major_ID:'ECON-BS'}),422,/at least one major/);
       await expectResponse(await action(c,'add-minor',{minor_ID:'UNKNOWN'}),422,/does not exist/);
       await expectResponse(await action(c,'add-minor',{minor_ID:'ECON-MIN'}),422,/department of your major/);
-      await expectResponse(await action(c,'add-minor',{minor_ID:'PSY-MIN'}),200,/added/);
+      await approved('add-minor',{minor_ID:'PSY-MIN'},/added/);
       assert.deepEqual(await minors(),['PSY-MIN']);
       await expectResponse(await action(c,'change-minor',{from_ID:'ENG-MIN',minor_ID:'BIO-MIN'}),422,/only change/);
-      await expectResponse(await action(c,'change-minor',{from_ID:'PSY-MIN',minor_ID:'BIO-MIN'}),200,/was changed/);
+      await approved('change-minor',{from_ID:'PSY-MIN',minor_ID:'BIO-MIN'},/was changed/);
       await page.reload();
       await page.getByRole('cell',{name:'BIO-MIN',exact:true}).waitFor();
       assert.deepEqual(await minors(),['BIO-MIN']);
       await expectResponse(await action(c,'drop-minor',{minor_ID:'PSY-MIN'}),422,/only drop/);
-      await expectResponse(await action(c,'drop-minor',{minor_ID:'BIO-MIN'}),200,/was dropped/);
+      await approved('drop-minor',{minor_ID:'BIO-MIN'},/was dropped/);
       await page.reload();
       await page.getByText('You have not declared a minor.',{exact:true}).waitFor();
       assert.deepEqual(await minors(),[]);
-      await c.close();
+      await c.close(); await admin.close();
     });
 
     await check('UC-03/04/23 standard recovery fails closed; local owner-only verification and password update',async()=>{

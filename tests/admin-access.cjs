@@ -176,6 +176,10 @@ async function run() {
       // Admin password set and recovery-email review (valid requests that a Read-Write admin could make).
       'admin-set-password': { login: '100014', password: 'Fixture2026a', confirm: 'Fixture2026a' },
       'review-recovery-email': { student_ID: 100014, decision: 'Approved' },
+      // Major/minor changes: direct Admin changes and approving a student's request.
+      'admin-change-major': { student_ID: 100014, from_ID: 'MATH-BS', major_ID: 'PHYS-BS' },
+      'admin-change-minor': { student_ID: 100014, from_ID: 'PSY-MIN', minor_ID: 'HIST-MIN' },
+      'review-program-request': { request_ID: 1, decision: 'Approve' },
     };
     const router = readFileSync(path.resolve(__dirname, '../api/index.php'), 'utf8');
     const governed = [...router.matchAll(/'([a-z-]+)'\s*=>\s*\['Admin'\]/g)].map(matches => matches[1]);

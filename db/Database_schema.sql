@@ -506,6 +506,21 @@ CREATE TABLE Student_Recovery_Email (
   FOREIGN KEY (reviewed_By) REFERENCES Admin(admin_ID)
 );
 
+-- A student's request to add, change or drop a major or minor; only an Admin approval changes the record.
+CREATE TABLE Program_Change_Request (
+  request_ID   INT          PRIMARY KEY AUTO_INCREMENT,
+  student_ID   INT          NOT NULL,
+  request_Type ENUM('Add major','Change major','Drop major','Add minor','Change minor','Drop minor') NOT NULL,
+  from_ID      VARCHAR(10),
+  to_ID        VARCHAR(10),
+  status       ENUM('Pending','Approved','Rejected','Cancelled') NOT NULL DEFAULT 'Pending',
+  requested_At TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_By  INT,
+  reviewed_At  TIMESTAMP    NULL,
+  FOREIGN KEY (student_ID)  REFERENCES Student(student_ID) ON DELETE CASCADE,
+  FOREIGN KEY (reviewed_By) REFERENCES Admin(admin_ID)
+);
+
 -- ---------- Triggers ----------
 -- Keeps Course_Section.available_Seats correct without the app having to maintain it, and
 -- keeps the denormalized course_ID columns above in sync with the CRN they were entered with,

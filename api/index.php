@@ -20,6 +20,7 @@ require __DIR__ . '/mail.php';
 require __DIR__ . '/views.php';
 require __DIR__ . '/admin-manage.php';
 require __DIR__ . '/attendance-records.php';
+require __DIR__ . '/program-requests.php';
 
 // Presentation metadata only; never an activation path for synthetic reporting.
 function portalEnvironment(): array
@@ -133,6 +134,8 @@ switch (true) {
             'add-section' => ['Student'], 'drop-section' => ['Student'],
             'add-major' => ['Student'], 'change-major' => ['Student'], 'drop-major' => ['Student'],
             'add-minor' => ['Student'], 'change-minor' => ['Student'], 'drop-minor' => ['Student'],
+            'cancel-program-request' => ['Student'], 'review-program-request' => ['Admin'],
+            'admin-change-major' => ['Admin'], 'admin-change-minor' => ['Admin'],
             'update-address' => $everyone, 'request-password-change' => $everyone,
             'verify-password-code' => $everyone, 'complete-password-change' => $everyone,
             'create-course' => ['Admin'], 'create-section' => ['Admin'], 'create-user' => ['Admin'], 'send-password-reset' => ['Admin'],
@@ -156,12 +159,12 @@ switch (true) {
         respond(200, match ($m[1]) {
             'add-section' => addSection($user['id'], registrationCrn($body['CRN'] ?? null)),
             'drop-section' => dropSection($user['id'], registrationCrn($body['CRN'] ?? null)),
-            'add-major' => addMajor($user['id'], $body),
-            'change-major' => changeMajor($user['id'], $body),
-            'drop-major' => dropMajor($user['id'], $body),
-            'add-minor' => addMinor($user['id'], $body),
-            'change-minor' => changeMinor($user['id'], $body),
-            'drop-minor' => dropMinor($user['id'], $body),
+            'add-major' => submitProgramRequest((int) $user['id'], 'add-major', $body),  // a request an Admin approves
+            'change-major' => submitProgramRequest((int) $user['id'], 'change-major', $body),  // a request an Admin approves
+            'drop-major' => submitProgramRequest((int) $user['id'], 'drop-major', $body),  // a request an Admin approves
+            'add-minor' => submitProgramRequest((int) $user['id'], 'add-minor', $body),  // a request an Admin approves
+            'change-minor' => submitProgramRequest((int) $user['id'], 'change-minor', $body),  // a request an Admin approves
+            'drop-minor' => submitProgramRequest((int) $user['id'], 'drop-minor', $body),  // a request an Admin approves
             'update-address' => updateAddress($user['id'], $body),
             'request-password-change' => requestPasswordChange($user['id'], $body),
             'verify-password-code' => verifyPasswordChangeCode($user['id'], $body),
@@ -196,6 +199,10 @@ switch (true) {
             'admin-drop-major' => adminProgramChange((int) $user['id'], $body, 'drop-major'),
             'admin-add-minor' => adminProgramChange((int) $user['id'], $body, 'add-minor'),
             'admin-drop-minor' => adminProgramChange((int) $user['id'], $body, 'drop-minor'),
+            'admin-change-major' => adminProgramChange((int) $user['id'], $body, 'change-major'),
+            'admin-change-minor' => adminProgramChange((int) $user['id'], $body, 'change-minor'),
+            'cancel-program-request' => cancelProgramRequest((int) $user['id'], $body),
+            'review-program-request' => reviewProgramRequest((int) $user['id'], $body),
             'assign-advisor' => assignAdvisor((int) $user['id'], $body),
             'remove-advisor' => removeAdvisor((int) $user['id'], $body),
             'admin-update-grade' => adminUpdateGrade((int) $user['id'], $body),

@@ -386,10 +386,13 @@ function adminProgramChange(int $adminId, array $form, string $action): array
             'drop-major' => ['dropMajor', 'Delete', 'Student_Major', 'major_ID'],
             'add-minor' => ['addMinor', 'Create', 'Student_Minor', 'minor_ID'],
             'drop-minor' => ['dropMinor', 'Delete', 'Student_Minor', 'minor_ID'],
+            'change-major' => ['changeMajor', 'Update', 'Student_Major', 'major_ID'],
+            'change-minor' => ['changeMinor', 'Update', 'Student_Minor', 'minor_ID'],
         };
-        $result = asAdmin(fn () => $function($id, [$key => formText($form, $key)]));
         $value = formText($form, $key);
-        logUpdate($adminId, $type, $field, $type === 'Delete' ? $value : null, $type === 'Create' ? $value : null, $id);
+        $from = formText($form, 'from_ID');
+        $result = asAdmin(fn () => $function($id, [$key => $value, 'from_ID' => $from]));
+        logUpdate($adminId, $type, $field, $type === 'Delete' ? $value : ($type === 'Update' ? $from : null), $type === 'Delete' ? null : $value, $id);
         return ['message' => "{$student['name']}: " . $result['message']];
     });
 }
@@ -706,7 +709,19 @@ function viewStudentRecords(array $u, array $q): array
             'note' => "Up to 2 majors at the student's level; not in the department of their minor.", 'fields' => [
             ['name' => 'student_ID', 'type' => 'hidden', 'value' => (string) $id],
             ['name' => 'major_ID', 'label' => 'Major', 'value' => '', 'options' => array_merge([['', 'Choose a major']], $majorOptions)]]],
+        ['type' => 'form', 'title' => 'Change a major', 'endpoint' => 'admin-change-major', 'submit' => 'Change major', 'disabled' => !$canUpdate,
+            'note' => 'Replaces one of the student\'s majors; changing the primary major makes the new one primary.', 'fields' => [
+            ['name' => 'student_ID', 'type' => 'hidden', 'value' => (string) $id],
+            ['name' => 'from_ID', 'label' => 'Current major', 'value' => '', 'options' => array_merge([['', 'Choose a current major']],
+                array_map(fn ($r) => [$r[0], $r[1]], $majors['rows']))],
+            ['name' => 'major_ID', 'label' => 'New major', 'value' => '', 'options' => array_merge([['', 'Choose a major']], $majorOptions)]]],
         $minors,
+        ['type' => 'form', 'title' => 'Change a minor', 'endpoint' => 'admin-change-minor', 'submit' => 'Change minor', 'disabled' => !$canUpdate || !$minors['rows'],
+            'fields' => [
+            ['name' => 'student_ID', 'type' => 'hidden', 'value' => (string) $id],
+            ['name' => 'from_ID', 'label' => 'Current minor', 'value' => '', 'options' => array_merge([['', $minors['rows'] ? 'Choose the current minor' : 'No minor declared']],
+                array_map(fn ($r) => [$r[0], $r[1]], $minors['rows']))],
+            ['name' => 'minor_ID', 'label' => 'New minor', 'value' => '', 'options' => array_merge([['', 'Choose a minor']], $minorOptions)]]],
         ['type' => 'form', 'title' => 'Add a minor', 'endpoint' => 'admin-add-minor', 'submit' => 'Add minor', 'disabled' => !$canUpdate || $level !== 'Undergraduate',
             'note' => 'Undergraduates only; one minor, outside the departments of their majors.', 'fields' => [
             ['name' => 'student_ID', 'type' => 'hidden', 'value' => (string) $id],

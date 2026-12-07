@@ -61,10 +61,23 @@ async function main() {
       const response = await context.request.post(base + '/api/actions/' + name, { data });
       assert.equal(response.status(), 200, await response.text());
     };
+    // Major and minor changes are student requests that a Read-Write admin approves.
+    const adminContext = await browser.newContext();
+    const adminLogin = await adminContext.request.post(base + '/api/login',
+      { data: { email: 'admin@campus.edu', role: 'Admin', password: process.env.DEMO_PASSWORD || 'Campus123!' } });
+    assert.equal(adminLogin.status(), 200, await adminLogin.text());
+    const approve = async () => {
+      const id = mysql(`SELECT r.request_ID FROM Program_Change_Request r JOIN Login l ON l.user_ID = r.student_ID
+        WHERE l.user_Email = 'student@campus.edu' AND r.status = 'Pending';`);
+      const response = await adminContext.request.post(base + '/api/actions/review-program-request', { data: { request_ID: id, decision: 'Approve' } });
+      assert.equal(response.status(), 200, await response.text());
+    };
     const primary = audit => audit.programs.find(p => p.is_primary);
     assert.equal(primary((await load()).audit).id, 'CS-BS');
     await action('add-major', { major_ID: 'MATH-BS' });
+    await approve();
     await action('add-minor', { minor_ID: 'PSY-MIN' });
+    await approve();
 
     const baselineBlock = await load();
     const current = baselineBlock.audit;
@@ -126,13 +139,14 @@ async function main() {
     assert.deepEqual(await get('transcript'), transcript);
 
     await page.goto(base + '/#my-programs');
-    const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Change a major', exact: true }) });
+    const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Request: Change a major', exact: true }) });
     await form.locator('select[name=from_ID]').selectOption('CS-BS');
     await form.locator('select[name=major_ID]').selectOption('ECON-BS');
     const changed = page.waitForResponse(r => r.url().endsWith('/api/actions/change-major'));
-    await form.getByRole('button', { name: 'Change major', exact: true }).click();
+    await form.getByRole('button', { name: 'Send request', exact: true }).click();
     const response = await changed;
     assert.equal(response.status(), 200, await response.text());
+    await approve();
     const { preview: summary, ...simulated } = preview;
     assert.deepEqual((await load()).audit, simulated);
     assert.deepEqual(await get('transcript'), transcript);

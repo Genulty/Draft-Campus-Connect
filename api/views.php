@@ -555,14 +555,28 @@ function viewMyPrograms(array $u, array $q): array
     $firstOther = fn (array $options, array $have) => (array_values(array_filter($options, fn ($o) => !in_array($o[0], $have, true)))[0] ?? $options[0])[0];
     $asTable = fn (string $title, array $list, string $empty) => ['type' => 'table', 'title' => $title, 'note' => $list ? null : $empty,
         'columns' => $list ? array_keys($list[0]) : [], 'rows' => array_map('array_values', $list)];
+    // Changes are requests: an administrator approves them (api/program-requests.php). One request at a time.
+    $pendingRequest = one("SELECT 1 AS ok FROM Program_Change_Request WHERE student_ID = ? AND status = 'Pending'", [$u['id']]);
     $form = fn (string $title, string $endpoint, string $submit, array $fields) =>
-        ['type' => 'form', 'title' => $title, 'endpoint' => $endpoint, 'submit' => $submit, 'fields' => $fields];
+        ['type' => 'form', 'title' => "Request: $title", 'endpoint' => $endpoint, 'submit' => 'Send request', 'fields' => $fields, 'disabled' => (bool) $pendingRequest,
+            'note' => $pendingRequest ? 'You have a request waiting for approval. Cancel it below to send a different one.' : null];
+    $requests = table('My requests', "SELECT r.request_ID AS Request, r.request_Type AS `Request type`,
+        COALESCE(fm.major_Name, fn.minor_Name, '—') AS `From`, COALESCE(tm.major_Name, tn.minor_Name, '—') AS `To`, r.status AS Status,
+        DATE_FORMAT(r.requested_At, '%b %e, %Y') AS Submitted
+      FROM Program_Change_Request r
+      LEFT JOIN Major fm ON fm.major_ID = r.from_ID LEFT JOIN Minor fn ON fn.minor_ID = r.from_ID
+      LEFT JOIN Major tm ON tm.major_ID = r.to_ID LEFT JOIN Minor tn ON tn.minor_ID = r.to_ID
+      WHERE r.student_ID = ? ORDER BY r.requested_At DESC, r.request_ID DESC LIMIT 10", [$u['id']],
+        'An administrator approves or rejects each request. Your majors and minors above change only after approval.');
+    if ($pendingRequest) $requests['action'] = ['label' => 'Cancel', 'endpoint' => 'cancel-program-request', 'column' => 'Request', 'field' => 'request_ID',
+        'confirm' => 'Cancel this request?'];
     $myMajorOptions = array_map(fn ($m) => [$m['Major ID'], $m['Major']], $mine);
     $myMinorOptions = $myMinors ? array_map(fn ($n) => [$n['Minor ID'], $n['Minor']], $myMinors) : [['', 'You have no minor']];
 
-    return ['title' => 'My majors & minors', 'subtitle' => 'You can have up to 2 majors and 1 minor. Your advisors follow your programs.', 'blocks' => [
+    return ['title' => 'My majors & minors', 'subtitle' => 'You can have up to 2 majors and 1 minor, and your advisors follow your programs. To add, change or drop one, send a request: an administrator approves it.', 'blocks' => [
         $asTable('My majors', $mine, ''),
         $asTable('My minor', $myMinors, 'You have not declared a minor.'),
+        $requests,
         $form('Add a major', 'add-major', 'Add major', [
             ['name' => 'major_ID', 'label' => 'Major', 'value' => $firstOther($majors, $majorIds), 'options' => $majors]]),
         $form('Change a major', 'change-major', 'Change major', [
@@ -1810,6 +1824,7 @@ const VIEWS = [
     'faculty-roster' => ['Faculty workload', ['Admin'], 'viewFacultyRoster'],
     'update-user-info' => ['Update user info', ['Admin'], 'viewUpdateUserInfo'],
     'student-records' => ['Student records', ['Admin'], 'viewStudentRecords'],
+    'program-requests' => ['Major & minor requests', ['Admin'], 'viewProgramRequests'],
     'room-availability' => ['Room availability', ['Admin'], 'viewRoomAvailability'],
     'audit' => ['Audit log', ['Admin'], 'viewAudit'],
     'stats' => ['Institutional Overview', ['StatDept'], 'viewIROverview'],
