@@ -76,3 +76,14 @@ CREATE TABLE `Audit_Log` (
   CONSTRAINT `audit_log_ibfk_1` FOREIGN KEY (`admin_ID`) REFERENCES `Admin` (`admin_ID`),
   CONSTRAINT `audit_log_ibfk_2` FOREIGN KEY (`user_ID`) REFERENCES `User` (`user_ID`)
 ) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Student_Recovery_Email (database/migrations/2026-12-02-student-recovery-email.sql) without its foreign keys:
+-- this fixture has no Student table. Recovery reads it to find an approved alternate address.
+CREATE TABLE `Student_Recovery_Email` (
+  `student_ID` int NOT NULL,
+  `email` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` enum('Pending','Approved','Rejected') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Pending',
+  `requested_At` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `reviewed_By` int DEFAULT NULL,
+  `reviewed_At` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`student_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

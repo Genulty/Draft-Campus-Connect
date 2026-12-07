@@ -29,6 +29,14 @@ function config(): array
             'campus_mail_recovery' => ($fromFile['campus_mail_recovery'] ?? false) === true,
             // Set only on a server whose database holds fictional demonstration records (the class site).
             'fictional_demo_data' => ($fromFile['fictional_demo_data'] ?? false) === true,
+            // Real outbound mail (api/mail.php sendRealMail): off unless the server's config file sets a user,
+            // password and From address. Defaults to Gmail SMTP with STARTTLS.
+            'smtp_host' => (string) ($fromFile['smtp_host'] ?? 'smtp.gmail.com'),
+            'smtp_port' => (int) ($fromFile['smtp_port'] ?? 587),
+            'smtp_user' => (string) ($fromFile['smtp_user'] ?? ''),
+            'smtp_password' => (string) ($fromFile['smtp_password'] ?? ''),
+            'smtp_from' => (string) ($fromFile['smtp_from'] ?? ''),
+            'smtp_from_name' => (string) ($fromFile['smtp_from_name'] ?? 'Harvest Hill University'),
         ];
     }
     return $config;

@@ -173,6 +173,9 @@ async function run() {
       'admin-drop-major': { student_ID: 100014, major_ID: 'MATH-BS' }, 'admin-add-minor': { student_ID: 100014, minor_ID: 'PSY-MIN' },
       'admin-drop-minor': { student_ID: 100014, minor_ID: 'PSY-MIN' }, 'assign-advisor': { student_ID: 100014, faculty_ID: 200011 },
       'remove-advisor': { student_ID: 100014, faculty_ID: 200013 }, 'admin-update-grade': { student_ID: 100002, CRN: 10029, grade: 'A' },
+      // Admin password set and recovery-email review (valid requests that a Read-Write admin could make).
+      'admin-set-password': { login: '100014', password: 'Fixture2026a', confirm: 'Fixture2026a' },
+      'review-recovery-email': { student_ID: 100014, decision: 'Approved' },
     };
     const router = readFileSync(path.resolve(__dirname, '../api/index.php'), 'utf8');
     const governed = [...router.matchAll(/'([a-z-]+)'\s*=>\s*\['Admin'\]/g)].map(matches => matches[1]);

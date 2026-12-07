@@ -5,9 +5,13 @@
 // failure never breaks the reset flow -- the Email_Message/Inbox record is the reliable copy.
 declare(strict_types=1);
 require_once __DIR__ . '/security.php';
-require_once __DIR__ . '/../vendor/phpmailer/src/Exception.php';
-require_once __DIR__ . '/../vendor/phpmailer/src/PHPMailer.php';
-require_once __DIR__ . '/../vendor/phpmailer/src/SMTP.php';
+// PHPMailer lives in vendor/phpmailer on the server and is not part of the repository. Load it only when it
+// is installed: without it, real delivery is simply off and the Inbox copy still works (as with no SMTP config).
+if (is_file(__DIR__ . '/../vendor/phpmailer/src/PHPMailer.php')) {
+    require_once __DIR__ . '/../vendor/phpmailer/src/Exception.php';
+    require_once __DIR__ . '/../vendor/phpmailer/src/PHPMailer.php';
+    require_once __DIR__ . '/../vendor/phpmailer/src/SMTP.php';
+}
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception as PHPMailerException;
 const RESET_MINUTES = 15;
@@ -20,7 +24,7 @@ const RESET_ERROR = 'This code or link is invalid or unavailable. Request a new 
 function sendRealMail(string $to, string $subject, string $body): bool
 {
     $cfg = config();
-    if (!$cfg['smtp_user'] || !$cfg['smtp_password'] || !$cfg['smtp_from']) return false;
+    if (!$cfg['smtp_user'] || !$cfg['smtp_password'] || !$cfg['smtp_from'] || !class_exists(PHPMailer::class)) return false;
     // Addresses are read from Login.user_Email, which on the class server are fictional
     // @campus.edu addresses that cannot receive real mail; a send attempt to one of those
     // simply fails here (caught below) and the Inbox record remains the record of truth.
