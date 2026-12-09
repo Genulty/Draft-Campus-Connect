@@ -77,7 +77,7 @@ foreach ($ids as $id) {
         $projected = $earned + (int) one("SELECT COALESCE(SUM(c.course_Credits), 0) AS n FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN JOIN Course c ON c.course_ID = cs.course_ID WHERE e.student_ID = ? AND cs.semester_ID = 'FA26'", [$id])['n'];
         $need = [];
         foreach ($audit['programs'] as $p) foreach ($p['requirements'] as $q) if ($q['status'] === 'Not completed' && $q['course'] === null) $need[$q['code']] = true;
-        foreach ($audit['gen_ed'] as $g) if ($g['status'] !== 'Completed' && ($g['detail'] ?? '') !== 'Registered for a future term.') foreach ($g['options'] as $o) $need[$o['code']] = true;
+        foreach ($audit['gen_ed'] as $g) if ($g['status'] !== 'Completed' && !($g['status'] === 'In progress' && ($g['course']['semester_id'] ?? null) === 'SP27')) foreach ($g['options'] as $o) $need[$o['code']] = true;
         foreach (array_keys($need) as $code) {
             if (in_array($code, $fallCodes, true) || !$allows(undergraduateClassYear($projected), $code)) continue;
             if (array_diff(array_column(missingRegistrationPrerequisites($id, $code), 'id'), $fallCodes)) continue;

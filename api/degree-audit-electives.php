@@ -118,9 +118,7 @@ function auditElectiveBlock(array $rule, callable $evaluate, array &$claims, arr
     $result['status'] = match (true) {
         $result['applied'] >= $target => 'Completed',
         $result['in_progress'] > 0 => 'In progress',
-        in_array('Review needed', $statuses, true) => 'Review needed',
         array_unique($statuses) === ['Rules unavailable'] => 'Rules unavailable',
-        array_unique($statuses) === ['Not started'] => 'Not started',
         default => 'Not completed',
     };
     foreach ($result['options'] as $option) {

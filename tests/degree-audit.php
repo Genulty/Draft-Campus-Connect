@@ -140,8 +140,8 @@ $a = calculateDegreeAudit($profile, [], [], [$futureGrade], [], $genEd);
 check($a['credits']['earned_provisional']===0 && $a['gen_ed'][0]['status']==='Review needed', 'Future transcript grade was credited.');
 $future = array_replace($active, ['start_Date'=>'2027-01-01','end_Date'=>'2027-05-01']);
 $a = calculateDegreeAudit($profile, [], [], [], [$future], $genEd);
-check($a['gen_ed'][0]['status']==='Not completed' && $a['gen_ed'][0]['detail']==='Registered for a future term.'
-    && $a['gen_ed'][0]['course']['crn']===$future['crn'], 'Future registration was treated as progress or lost as evidence.');
+check($a['gen_ed'][0]['status']==='In progress' && str_starts_with($a['gen_ed'][0]['detail'], 'Registered for ')
+    && $a['gen_ed'][0]['course']['crn']===$future['crn'] && $a['credits']['earned_provisional']===0, 'An upcoming-semester registration must be In progress (with its semester) and never earned credit.');
 
 $unmapped = [['id'=>'EMPTY','name'=>'Empty','code'=>null,'title'=>null,'minimum_grade'=>null]];
 $badMinimum = [array_replace($genEd[1], ['minimum_grade'=>'P'])];
@@ -223,9 +223,10 @@ check($a['diversity']['status']==='In progress' && $a['diversity']['course']['co
 $a = calculateDegreeAudit($profile, [], [], [], [$future], [], null, [
     'DIVERSITY'=>['options'=>[$c2]], 'MATH'=>['placement_configured'=>true,'placement_attempted'=>true,'placement_met'=>false],
 ]);
-check($a['diversity']['status']==='Not completed' && $a['proficiency']['requirements'][0]['status']==='Not completed'
-    && $a['proficiency']['requirements'][1]['status']==='Rules unavailable',
-    'Future registration or missing placement/mappings falsely satisfied a requirement.');
+check($a['diversity']['status']==='In progress' && $a['diversity']['course']['code']==='C2'
+    && $a['proficiency']['requirements'][0]['status']==='Not completed'
+    && $a['proficiency']['requirements'][1]['status']==='Rules unavailable' && $a['credits']['earned_provisional']===0,
+    'An upcoming registration must be In progress (never Completed or earned), and missing placement/mappings must not satisfy a requirement.');
 $alt = array_replace($retry,['code'=>'C2','section_course'=>'C2','crn'=>7]);
 $a = calculateDegreeAudit($profile, [], [], [$retry,$alt], [], [], null, [
     'DIVERSITY'=>['options'=>[$c1,$c2]], 'MATH'=>['options'=>[$c1]],
@@ -297,7 +298,7 @@ check($free['applied']===3 && array_column($free['courses'],'code')===['C4']
     && array_column($free['excluded'],'code')===['C1'] && $free['excluded'][0]['sharing_restricted'],
     'Eligible surplus and courses excluded by allocation were not distinguished.');
 $math = $a['proficiency']['requirements'][0];
-check($math['status']==='Not started' && $math['placement_configured'] && $math['course']===null,
+check($math['status']==='Not completed' && $math['placement_configured'] && $math['course']===null,
     'Math placement is hidden or misclassified without a recorded assessment.');
 $checklist = array_column($a['degree_requirements']['checklist'],null,'name');
 check($checklist['General Education']['draft'] && !$checklist['Diversity']['draft']
@@ -305,7 +306,7 @@ check($checklist['General Education']['draft'] && !$checklist['Diversity']['draf
     'Draft checklist labels are missing or shown for an unconfigured block.');
 
 $a = calculateDegreeAudit($profile,[],[],[],[],[],null,[],$demoPolicy);
-check($a['major_electives']['status']==='Not started' && !$a['major_electives']['choose_one'],
+check($a['major_electives']['status']==='Not completed' && !$a['major_electives']['choose_one'],
     'An untouched multi-course target was treated as attempted or satisfiable by one course.');
 $a = calculateDegreeAudit($profile,[],[],[array_replace($failing,['code'=>'C2','section_course'=>'C2'])],[],[],null,[],$demoPolicy);
 check($a['major_electives']['status']==='Not completed', 'A failed elective attempt was treated as not started.');

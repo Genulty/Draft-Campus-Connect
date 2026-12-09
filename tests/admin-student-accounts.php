@@ -38,7 +38,10 @@ $coverage = ['undergraduate_full_time' => 0, 'undergraduate_part_time' => 0, 'gr
     'academic' => 0, 'disciplinary' => 0, 'both' => 0, 'neither' => 0, 'other_holds_only' => 0, 'missing_or_unexpected_classification' => 0];
 foreach ($students as $student) {
     $blocks = adminStudentAccountBlocks($admin, ['student' => (string) $student['student_ID']]);
-    check(count($blocks) === 2 && $blocks[1]['title'] === 'Student Account Information', 'Student lookup did not return exactly one details block.');
+    check(count($blocks) === 3 && $blocks[1]['title'] === 'Student Account Information', 'Student lookup did not return exactly one details block.');
+    // The View Transcript button follows the details and targets this student; the transcript itself stays closed.
+    check($blocks[2]['type'] === 'form' && $blocks[2]['submit'] === 'View Transcript'
+        && array_column($blocks[2]['fields'], 'value', 'name') === ['student' => (string) $student['student_ID'], 'transcript' => '1'], 'View Transcript button missing or not for this student.');
     $info = array_column($blocks[1]['rows'], 1, 0);
     check((int) $info['Student ID'] === (int) $student['student_ID'], 'Wrong student ID.');
     check($info['Campus email'] === ($student['user_Email'] ?? 'Not on file'), 'Wrong email association.');
@@ -77,7 +80,7 @@ foreach ([['bad'], str_repeat('x', 255), '0', '   ', "' OR 1=1 --", 'not-a-stude
 }
 $own = viewAccount($admin, []);
 $selected = viewAccount($admin, ['student' => (string) $sample['student_ID']]);
-check(array_slice($own['blocks'], 0, -1) === array_slice($selected['blocks'], 0, -2), 'Existing own-account information or settings changed.');
+check(array_slice($own['blocks'], 0, -1) === array_slice($selected['blocks'], 0, -3), 'Existing own-account information or settings changed.');
 check(count(viewDegreeAudit(['id' => (int) $sample['student_ID']], [])['blocks']) > 0, 'Degree Audit regression.');
 check(count(viewCatalog([], ['dept' => 'CS'])['blocks']) > 0, 'Catalog regression.');
 foreach (['FA26', 'SP27'] as $semester) {

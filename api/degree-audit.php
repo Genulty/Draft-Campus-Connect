@@ -238,15 +238,22 @@ function evaluateAuditCourse(array $rule, array $best, array $active, array $fut
     if ($passing && $passing['rank'] > 0 && $passing['rank'] >= $minimum) {
         return $match('Completed', "Transcript grade {$course['grade']} meets the {$rule['minimum_grade']} minimum.", $course);
     }
+    // Three statuses: Completed (qualifying final grade, checked above, so a repeat registration never reverts it),
+    // In progress (registered now or for the upcoming semester), Not completed (everything else). Registrations
+    // never count as earned credit, GPA or completion.
+    // A record that needs review is reported first, as before; it is a data problem, not a requirement outcome.
     if ($review) return $match('Review needed', $review['reason'], $review['course']);
-    if (isset($active[$code])) return $match('In progress', 'Current enrollment. A passing transcript grade is still required.', $active[$code]);
-    if (isset($future[$code])) return $match('Not completed', 'Registered for a future term.', $future[$code]);
+    $registered = $active[$code] ?? $future[$code] ?? null;
+    if ($registered) {
+        $when = $registered['semester'] ?? 'an upcoming semester';
+        return $match('In progress', "Registered for $when. A qualifying final grade is still required.", $registered);
+    }
     if ($course) {
         $detail = $passing['rank'] === 0 ? 'The recorded grade is failing.'
             : "Transcript grade {$course['grade']} is below the {$rule['minimum_grade']} minimum.";
         return $match('Not completed', $detail, $course);
     }
-    return $match($distinguishNotStarted ? 'Not started' : 'Not completed', 'No qualifying course record is on file.');
+    return $match('Not completed', 'No qualifying course record is on file.');
 }
 
 // Pick the strongest outcome among alternative catalog courses.
@@ -288,20 +295,20 @@ function auditCreditRequirements(
         foreach (array_intersect_key($earned, $eligible) as $code => $credits) {
             $courses[] = ['status' => 'Completed'] + $best[$code]['course'];
         }
-        foreach (array_intersect_key($active, $eligible) as $course) {
+        foreach (array_diff_key(array_intersect_key($active, $eligible), $earned) as $course) {
             $courses[] = ['status' => 'In progress'] + $course;
         }
     }
-    $liberalActivity = array_intersect_key($best, $eligible);
+    // In progress only through a current or upcoming registration that is not already earned.
+    $registeredLiberal = array_diff_key(array_intersect_key($active, $eligible), $earned);
     $liberal = [
         'credits_required' => $liberalTarget, 'credits_applied' => $applied,
         'credits_still_needed' => $applied === null ? null : $liberalTarget - $applied,
         'status' => match (true) {
             $applied === null => 'Rules unavailable',
             $applied >= $liberalTarget => 'Completed',
-            (bool) $courses => 'In progress',
-            (bool) $liberalActivity => 'Not completed',
-            default => 'Not started',
+            (bool) $registeredLiberal => 'In progress',
+            default => 'Not completed',
         },
         'draft' => (bool) ($policy['draft'] ?? false),
         'courses' => $courses,
@@ -451,7 +458,7 @@ function calculateDegreeAudit(array $profile, array $programs, array $requiremen
     if ($stored !== null && (int) $stored !== $earnedTotal) $review[] = ['code' => null, 'crn' => null, 'semester' => null,
         'reason' => 'Stored student credit total differs from the transcript-derived provisional total; reconciliation policy is unavailable.'];
     $creditRequirements = auditCreditRequirements(
-        $creditPolicy, $programs, $genEdRequirements, $profile['type'] === 'Undergraduate', $earned, $best, $activeByCode
+        $creditPolicy, $programs, $genEdRequirements, $profile['type'] === 'Undergraduate', $earned, $best, $activeByCode + $futureByCode
     );
     $requiredMatches = array_merge($genEdRequirements, ...array_column($programs, 'requirements'));
     $claims = auditLiberalArtsClaims(auditCourseClaims($requiredMatches), $creditRequirements['liberal_arts']);
