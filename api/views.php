@@ -248,18 +248,35 @@ function viewSchedule(array $u, array $q): array
 
 function viewTranscript(array $u, array $q): array
 {
+    return ['title' => 'Unofficial transcript', 'blocks' => transcriptBlocks((int) $u['id'])];
+}
+
+// One student's transcript: cumulative GPA, earned credits and every recorded attempt in semester order, then the
+// current and upcoming registrations that have no final grade yet ("In Progress"). Those registrations never count
+// toward GPA, earned credits or courses completed. Shared by the Student portal and the Admin student lookup.
+function transcriptBlocks(int $studentId, string $suffix = ''): array
+{
     $gpa = one("SELECT ROUND(SUM(" . GPA_POINTS . " * c.course_Credits) / SUM(c.course_Credits), 2) AS gpa,
         COUNT(*) AS courses
       FROM Student_History h JOIN Course_Section cs ON cs.CRN = h.CRN JOIN Course c ON c.course_ID = cs.course_ID
-      WHERE h.student_ID = ?", [$u['id']]);
-    return ['title' => 'Unofficial transcript', 'blocks' => [
-        stats([['Cumulative GPA', $gpa['gpa']], ['Credits earned', studentEarnedCredits((int) $u['id'])], ['Courses completed', $gpa['courses']]]),
-        table('Completed courses', 'SELECT sem.semester_Name AS Semester, cs.course_ID AS Course, c.course_Name AS Title,
+      WHERE h.student_ID = ?", [$studentId]);
+    return [
+        stats([['Cumulative GPA', $gpa['gpa']], ['Credits earned', studentEarnedCredits($studentId)], ['Courses completed', $gpa['courses']]]),
+        table("Completed courses$suffix", 'SELECT sem.semester_Name AS Semester, cs.course_ID AS Course, c.course_Name AS Title,
             c.course_Credits AS Credits, h.grade AS Grade
           FROM Student_History h JOIN Course_Section cs ON cs.CRN = h.CRN JOIN Course c ON c.course_ID = cs.course_ID
           JOIN Semester sem ON sem.semester_ID = h.semester_ID
-          WHERE h.student_ID = ? ORDER BY sem.start_Date, cs.course_ID', [$u['id']]),
-    ]];
+          WHERE h.student_ID = ? ORDER BY sem.start_Date, cs.course_ID', [$studentId]),
+        // A registration leaves this list as soon as its final grade is on the transcript, so no attempt appears twice.
+        table("Courses in progress$suffix", "SELECT sem.semester_Name AS Semester, cs.course_ID AS Course, c.course_Name AS Title,
+            c.course_Credits AS Credits, 'In Progress' AS Grade
+          FROM Enrollment e JOIN Course_Section cs ON cs.CRN = e.CRN JOIN Course c ON c.course_ID = cs.course_ID
+          JOIN Semester sem ON sem.semester_ID = cs.semester_ID
+          WHERE e.student_ID = ? AND e.grade IS NULL AND sem.end_Date >= CURDATE()
+            AND NOT EXISTS (SELECT 1 FROM Student_History h WHERE h.student_ID = e.student_ID AND h.CRN = e.CRN)
+          ORDER BY sem.start_Date, cs.course_ID", [$studentId],
+            'Registered for the current or upcoming semester. Not counted in GPA, earned credits or courses completed until a final grade is posted.'),
+    ];
 }
 
 function viewHoldsAdvisors(array $u, array $q): array
@@ -1628,6 +1645,16 @@ function adminStudentAccountBlocks(array $me, array $q): array
             ['Disciplinary Hold placed on', $student['disciplinary_date'] !== null ? shortDate($student['disciplinary_date']) : '—'],
         ],
     ];
+    // Read-only transcript of the student found above (never the signed-in administrator), the same blocks
+    // the Student portal shows. The button reloads this lookup by the student's ID with the transcript open or closed.
+    $id = (int) $student['student_ID'];
+    $open = ($q['transcript'] ?? '') === '1';
+    $name = trim(implode(' ', array_filter([$student['first_Name'], $student['last_Name']], static fn ($part) => $part !== null && $part !== '')));
+    $blocks[] = ['type' => 'form', 'title' => 'Academic transcript', 'method' => 'view', 'submit' => $open ? 'Hide Transcript' : 'View Transcript',
+        'fields' => [['name' => 'student', 'label' => '', 'type' => 'hidden', 'value' => (string) $id],
+            ['name' => 'transcript', 'label' => '', 'type' => 'hidden', 'value' => $open ? '' : '1']],
+        'note' => 'Read-only. Every recorded course attempt, in semester order, as the student sees it on the Transcript page.'];
+    if ($open) array_push($blocks, ...transcriptBlocks($id, " — $name ($id)"));
     return $blocks;
 }
 

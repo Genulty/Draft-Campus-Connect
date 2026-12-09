@@ -187,7 +187,7 @@ try {
     $audit = loadDegreeAudit($students['missing_required'][0]);
     $major = array_column($audit['programs'][0]['requirements'], null, 'code');
     check($major['CS110']['status'] === 'Completed', 'Audit: CS110 Completed');
-    check($major['CS470']['status'] === 'Not completed' && $major['CS470']['detail'] === 'Registered for a future term.', 'Audit: CS470 registered for Spring 2027 shown as a future registration, not completed');
+    check($major['CS470']['status'] === 'In progress' && $major['CS470']['detail'] === 'Registered for Spring 2027. A qualifying final grade is still required.', 'Audit: CS470 registered for Spring 2027 shown In progress with its semester, not completed');
     check($major['CS460']['status'] === 'Not completed' && $major['CS460']['detail'] === 'No qualifying course record is on file.', 'Audit: CS460 outstanding with no record');
     check(in_array($current['course_ID'], array_column($audit['in_progress'], 'code'), true), 'Audit: current-term course listed as in progress');
     check($audit['credits']['earned_provisional'] === 118, 'Audit earned credits exclude registrations');

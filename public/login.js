@@ -37,8 +37,101 @@ async function showDashboard(user) {
     a.dataset.view = v.id;
     return a;
   });
-  nav.replaceChildren(...(user.role === 'StatDept' ? irSidebarGroups(links) : links));
+  nav.replaceChildren(...(user.role === 'StatDept' ? irSidebarGroups(links) : user.role === 'Admin' ? adminSidebarGroups(links) : links));
   return openDashboardLocation();
+}
+
+// ---------- Admin sidebar: the same links, routes and handlers, grouped into collapsible categories ----------
+const ADMIN_NAV_LABELS = {
+  'admin-overview': 'Overview', 'create-user': 'Create User', 'reset-password': 'Reset a Password', 'update-user-info': 'Update User Info',
+  'recovery-emails': 'Recovery Email Requests', 'student-records': 'Student Records', 'admin-register': 'Register a Student',
+  holds: 'Student Holds', 'program-requests': 'Major & Minor Requests', 'create-course': 'Create Course', 'edit-course': 'Edit a Course',
+  catalog: 'Course Catalog', 'prereq-search': 'Prerequisite Search', 'create-section': 'Create Section', 'edit-section': 'Edit a Section',
+  'cancel-sections': 'Cancel a Section', 'master-schedule': 'Master Schedule', 'manage-departments': 'Manage Departments',
+  'manage-programs': 'Edit Majors & Minors', programs: 'Majors & Minors', 'faculty-departments': 'Faculty Departments',
+  'faculty-roster': 'Faculty Workload', 'buildings-rooms': 'Buildings & Rooms', 'room-availability': 'Room Availability',
+  audit: 'Audit Log', inbox: 'Inbox', account: 'My Account',
+};
+const ADMIN_NAV_GROUPS = [
+  ['User Management', 'users', ['create-user', 'reset-password', 'update-user-info', 'recovery-emails']],
+  ['Student Management', 'student', ['student-records', 'admin-register', 'holds', 'program-requests']],
+  ['Course Management', 'course', ['create-course', 'edit-course', 'catalog', 'prereq-search']],
+  ['Section Management', 'section', ['create-section', 'edit-section', 'cancel-sections', 'master-schedule']],
+  ['Departments & Programs', 'departments', ['manage-departments', 'manage-programs', 'programs', 'faculty-departments']],
+  ['Faculty Management', 'faculty', ['faculty-roster']],
+  ['Facilities', 'facilities', ['buildings-rooms', 'room-availability']],
+  ['System Administration', 'system', ['audit']],
+];
+// Minimal 24px outline icons drawn with the text colour (no icon library).
+const ADMIN_NAV_ICONS = {
+  overview: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.6 3 5.2"/>',
+  student: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6"/>',
+  course: '<path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2z"/><path d="M5 17a2 2 0 0 1 2-2h12"/>',
+  section: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  departments: '<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6M3 21h18"/>',
+  faculty: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  facilities: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/>',
+  system: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  inbox: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  account: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2c1.3-2 3.2-3 5.5-3s4.2 1 5.5 3"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
+};
+function adminNavIcon(name, className = 'admin-nav-icon') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', className);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.innerHTML = ADMIN_NAV_ICONS[name];
+  return svg;
+}
+function adminNavLink(link, icon) {
+  const label = el('span', 'admin-nav-text', ADMIN_NAV_LABELS[link.dataset.view] || link.textContent);
+  link.replaceChildren(...(icon ? [adminNavIcon(icon)] : []), label);
+  return link;
+}
+function setAdminNavGroup(group, open) {
+  group.querySelector('.admin-nav-toggle').setAttribute('aria-expanded', String(open));
+  group.querySelector('.admin-nav-items').hidden = !open;
+}
+function adminSidebarGroups(links) {
+  const byId = new Map(links.map(link => [link.dataset.view, link]));
+  const take = id => { const link = byId.get(id); byId.delete(id); return link; };
+  const items = [];
+  const overview = take('admin-overview');
+  if (overview) items.push(adminNavLink(overview, 'overview'));
+  ADMIN_NAV_GROUPS.forEach(([label, icon, ids], index) => {
+    const members = ids.map(take).filter(Boolean);
+    if (!members.length) return;
+    const group = el('div', 'admin-nav-group');
+    const toggle = el('button', 'admin-nav-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', `admin-nav-items-${index}`);
+    toggle.append(adminNavIcon(icon), el('span', 'admin-nav-text', label), adminNavIcon('chevron', 'admin-nav-chevron'));
+    const list = el('div', 'admin-nav-items');
+    list.id = `admin-nav-items-${index}`;
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', label);
+    list.append(...members.map(link => adminNavLink(link)));
+    toggle.addEventListener('click', () => setAdminNavGroup(group, toggle.getAttribute('aria-expanded') !== 'true'));
+    group.append(toggle, list);
+    setAdminNavGroup(group, false);
+    items.push(group);
+  });
+  // Pages not in a category (none today) stay reachable as standalone links; Inbox and My Account close the list.
+  const inbox = take('inbox'), account = take('account');
+  for (const link of byId.values()) items.push(adminNavLink(link));
+  const bottom = el('div', 'admin-nav-bottom');
+  bottom.append(...[inbox && adminNavLink(inbox, 'inbox'), account && adminNavLink(account, 'account')].filter(Boolean));
+  if (bottom.childElementCount) items.push(bottom);
+  return items;
+}
+// Open the category that holds the current page (direct links, Back/Forward and in-page links included).
+function syncAdminNavigation(id) {
+  const link = document.querySelector(`#nav a[data-view="${CSS.escape(id)}"]`);
+  const group = link?.closest('.admin-nav-group');
+  if (group) setAdminNavGroup(group, true);
 }
 
 // Retain direct links to the original counts report and reference landing page.
@@ -76,10 +169,11 @@ async function openView(id, params = {}, flash = null, historyMode = 'push') {
   document.querySelectorAll('#nav a').forEach((a) => {
     const active = a.dataset.view === navigationId;
     a.classList.toggle('active', active);
-    if (dashboardPage.dataset.role === 'StatDept') {
+    if (dashboardPage.dataset.role === 'StatDept' || dashboardPage.dataset.role === 'Admin') {
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
   });
+  if (dashboardPage.dataset.role === 'Admin') syncAdminNavigation(navigationId);
   const qs = new URLSearchParams(params).toString();
   const hash = `#${id}${qs ? `?${qs}` : ''}`;
   if (location.hash !== hash) {

@@ -191,7 +191,7 @@ async function run() {
       assert.equal(a.credits.earned_provisional,distinctPassingCredits);
       assert.equal(a.gen_ed.length,7);
       const draftStatuses = {
-        diversity: 'Completed', proficiency: 'Completed', major_electives: 'Not started', free_electives: 'Completed',
+        diversity: 'Completed', proficiency: 'Completed', major_electives: 'Not completed', free_electives: 'Completed',
       };
       assert.equal(a.degree_requirements.draft, true);
       for (const [key, status] of Object.entries(draftStatuses)) {

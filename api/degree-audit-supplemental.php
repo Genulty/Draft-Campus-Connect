@@ -131,15 +131,12 @@ function auditSupplementalRequirements(array $policy, bool $undergraduate, calla
             $result += array_intersect_key($match, ['status' => null, 'detail' => null, 'course' => null, 'minimum_grade' => null, 'sharing_restricted' => null]);
             if ($id !== 'DIVERSITY' && $result['status'] === 'Completed') $result['detail'] = 'Met by coursework';
         } elseif ($result['placement_configured']) {
-            $result += ['status' => 'Not started', 'detail' => 'No placement result on file.', 'course' => null];
+            $result += ['status' => 'Not completed', 'detail' => !empty($rule['placement_attempted'])
+                ? 'The recorded placement result does not meet the threshold.' : 'No placement result on file.', 'course' => null];
         } else {
             $detail = $id === 'DIVERSITY' ? 'Diversity course mappings are unavailable.'
                 : 'Placement criteria and coursework mappings are unavailable.';
             $result += ['status' => 'Rules unavailable', 'detail' => $detail, 'course' => null];
-        }
-        if ($result['status'] === 'Not started' && !empty($rule['placement_attempted'])) {
-            $result['status'] = 'Not completed';
-            $result['detail'] = 'The recorded placement result does not meet the threshold.';
         }
     }
     unset($result);
