@@ -649,6 +649,53 @@ function viewBuildingsRooms(array $u, array $q): array
     return ['title' => 'Buildings & rooms', 'subtitle' => adminPageSubtitle($canUpdate, 'Create and update buildings and rooms. Changes are logged to the Audit Log.'), 'blocks' => $blocks];
 }
 
+// Read-only roster shown on Student records when no student is selected. Class standing uses the shared
+// earned-credit calculation for undergraduates and the recorded year for graduate students.
+function studentRoster(array $q): array
+{
+    $search = is_string($q['search'] ?? null) ? mb_substr(trim($q['search']), 0, 100) : '';
+    $majors = rows('SELECT major_ID, major_Name FROM Major ORDER BY major_Name');
+    $major = in_array($q['major'] ?? null, array_column($majors, 'major_ID'), true) ? $q['major'] : '';
+    $status = in_array($q['status'] ?? null, ['Full-time', 'Part-time'], true) ? $q['status'] : '';
+    $like = '%' . addcslashes($search, '%_\\') . '%';
+    $students = rows("SELECT s.student_ID, CONCAT(u.first_Name, ' ', u.last_Name) AS name, l.user_Email,
+        CONCAT_WS(', ', pm.major_Name, (SELECT GROUP_CONCAT(m.major_Name ORDER BY m.major_Name SEPARATOR ', ')
+          FROM Student_Major sm JOIN Major m ON m.major_ID = sm.major_ID WHERE sm.student_ID = s.student_ID AND sm.major_ID <> s.major_ID)) AS majors,
+        s.student_Type, s.student_Year, COALESCE(ug.undergraduate_Student_Type, g.graduate_Student_Type) AS load_Type
+      FROM Student s JOIN User u ON u.user_ID = s.student_ID LEFT JOIN Login l ON l.user_ID = s.student_ID
+      LEFT JOIN Major pm ON pm.major_ID = s.major_ID
+      LEFT JOIN Undergraduate_Student ug ON ug.student_ID = s.student_ID LEFT JOIN Graduate_Student g ON g.student_ID = s.student_ID
+      WHERE (? = '' OR CAST(s.student_ID AS CHAR) LIKE ? OR CONCAT(u.first_Name, ' ', u.last_Name) LIKE ? OR l.user_Email LIKE ?)
+        AND (? = '' OR s.major_ID = ? OR EXISTS (SELECT 1 FROM Student_Major sm WHERE sm.student_ID = s.student_ID AND sm.major_ID = ?))
+        AND (? = '' OR COALESCE(ug.undergraduate_Student_Type, g.graduate_Student_Type) = ?)
+      ORDER BY u.last_Name, u.first_Name, s.student_ID", [$search, $like, $like, $like, $major, $major, $major, $status, $status]);
+    $graduateYears = array_column(rows("SELECT DISTINCT student_Year FROM Student WHERE student_Type = 'Graduate' ORDER BY student_Year"), 'student_Year');
+    $standings = array_merge(['Freshman', 'Sophomore', 'Junior', 'Senior'], $graduateYears);
+    $standing = in_array($q['standing'] ?? null, $standings, true) ? $q['standing'] : '';
+    $rows = [];
+    foreach ($students as $s) {
+        $year = $s['student_Type'] === 'Undergraduate' ? undergraduateClassYear(studentEarnedCredits((int) $s['student_ID'])) : $s['student_Year'];
+        if ($standing !== '' && $year !== $standing) continue;
+        $rows[] = [(int) $s['student_ID'], $s['name'], $s['user_Email'], $s['majors'], $s['student_Type'], $year, $s['load_Type']];
+    }
+    $select = fn ($name, $label, $value, $all, $options) => ['name' => $name, 'label' => $label, 'value' => $value, 'reload' => $name, 'keepOnReload' => true,
+        'options' => array_merge([['', $all]], $options)];
+    $filtered = $search !== '' || $major !== '' || $standing !== '' || $status !== '';
+    return [
+        ['type' => 'form', 'title' => 'Student roster', 'method' => 'view', 'submit' => 'Search', 'fields' => [
+            ['name' => 'search', 'label' => 'Search by name, ID or campus email', 'value' => $search, 'maxLength' => 100, 'placeholder' => 'Name, 100001 or name@campus.edu'],
+            $select('major', 'Major', $major, 'All majors', array_map(fn ($m) => [$m['major_ID'], $m['major_Name']], $majors)),
+            $select('standing', 'Class standing', $standing, 'All class standings', array_map(fn ($y) => [$y, $y], $standings)),
+            $select('status', 'Enrollment status', $status, 'Full-time and part-time', [['Full-time', 'Full-time'], ['Part-time', 'Part-time']]),
+        ]],
+        ['type' => 'table', 'title' => $filtered ? 'Matching students' : 'All students',
+            'note' => "Select a student ID to open that student's records. Undergraduate class standing comes from posted earned credits; graduate students show their recorded year.",
+            'columns' => ['Student ID', 'Student name', 'Campus email', 'Major', 'Level', 'Class standing', 'Enrollment status'],
+            'rows' => $rows, 'link' => ['column' => 'Student ID', 'param' => 'student', 'label' => 'Open student records for'],
+            'empty' => ['text' => 'No students match this search and these filters.', 'button' => 'Clear filters', 'params' => (object) []]],
+    ];
+}
+
 function viewStudentRecords(array $u, array $q): array
 {
     $canUpdate = adminCanUpdate((int) $u['id']);
@@ -656,7 +703,7 @@ function viewStudentRecords(array $u, array $q): array
     $find = ['type' => 'form', 'title' => 'Find a student', 'method' => 'view', 'submit' => 'Find',
         'fields' => [['name' => 'student', 'label' => 'Student ID or campus email', 'value' => $term, 'required' => true]]];
     $subtitle = adminPageSubtitle($canUpdate, "Manage a student's registrations, majors and minors, advisors and posted grades. Every change is logged to the Audit Log under that student.");
-    if ($term === '') return ['title' => 'Student records', 'subtitle' => $subtitle, 'blocks' => [$find]];
+    if ($term === '') return ['title' => 'Student records', 'subtitle' => $subtitle, 'blocks' => [$find, ...studentRoster($q)]];
     $s = one("SELECT s.student_ID, s.student_Type, s.major_ID, CONCAT(u.first_Name, ' ', u.last_Name) AS name, l.user_Email
       FROM Student s JOIN User u ON u.user_ID = s.student_ID JOIN Login l ON l.user_ID = s.student_ID
       WHERE s.student_ID = ? OR l.user_Email = ?", [ctype_digit($term) ? (int) $term : 0, $term]);

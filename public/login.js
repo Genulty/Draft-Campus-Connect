@@ -1189,6 +1189,18 @@ item.append(availability);
   for (const row of block.rows) {
     const r = el('tr');
     for (const [index, value] of row.entries()) {
+      // A linked column (e.g. Student ID on the roster) opens the same page with that row's value.
+      if (block.link && block.columns[index] === block.link.column && value !== null) {
+        const td = el('td');
+        const params = { [block.link.param]: String(value) };
+        const a = el('a', 'table-link', String(value));
+        a.href = `#${viewId}?${new URLSearchParams(params)}`;
+        a.setAttribute('aria-label', `${block.link.label} ${value}`);
+        a.addEventListener('click', (e) => { e.preventDefault(); onFilter(params); });
+        td.append(a);
+        r.append(td);
+        continue;
+      }
       r.append(el('td', block.columns[index] === 'Requirement match' ? 'requirement-match' : null,
         value === null ? '—' : String(value)));
     }

@@ -882,3 +882,5 @@ td.requirement-match { white-space: normal; min-width: 14rem; max-width: 24rem; 
   #dashboard-page[data-role="Admin"] .sidebar { position: static; height: auto; overflow: visible; }
   #dashboard-page[data-role="Admin"] .sidebar nav { flex-direction: column; flex-wrap: nowrap; overflow: visible; }
 }
+.table-link { color: #2b5aa6; font-weight: 600; text-decoration: underline; }
+.table-link:hover { color: #1f3a68; }
