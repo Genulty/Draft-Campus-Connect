@@ -82,6 +82,8 @@ tbody tr:hover { background: #f8f9fc; }
 .flash { border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; border: 1px solid; }
 .flash.ok { background: #ecf8f0; border-color: #b6e2c4; color: #14532d; }
 .flash.err { background: #fdecea; border-color: #f6c7c1; color: #7a1b12; }
+/* A per-row choice (a letter grade, Present/Absent) sits beside its button at its natural width. */
+.row-picker { width: auto; margin-right: 6px; padding: 5px 8px; font-size: .85rem; }
 .row-action { padding: 5px 12px; font-size: .8rem; background: #2b5aa6; border-color: #2b5aa6; color: #fff; }
 .row-action:hover { background: #1f3a68; }
 .row-action.danger { background: #fff; color: #b42318; border-color: #f0b4ad; }

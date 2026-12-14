@@ -1211,7 +1211,7 @@ item.append(availability);
       // choices, else the first option.
       let picker = null;
       if (block.action.select) {
-        picker = el('select');
+        picker = el('select', 'row-picker');
         picker.name = block.action.select.name;
         picker.disabled = Boolean(block.action.disabled);
         const defaultIndex = block.action.select.defaultColumn ? block.columns.indexOf(block.action.select.defaultColumn) : -1;
